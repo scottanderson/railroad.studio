@@ -18,3 +18,33 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npx webpack --mode=development
+
+  # Lints the pull request's commit messages, read from the API so no history is fetched
+  gitlint:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .gitlint
+            .gitlint-rules
+          sparse-checkout-cone-mode: false
+      - run: pipx install 'gitlint-core[trusted-deps]==0.19.1'
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          status=0
+          while read -r sha message; do
+            echo "$message" | base64 -d > "$RUNNER_TEMP/message"
+            echo "::group::$sha"
+            gitlint --msg-filename "$RUNNER_TEMP/message" || status=1
+            echo "::endgroup::"
+          done < <(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/commits" \
+            --jq '.[] | "\(.sha) \(.commit.message | @base64)"')
+          exit $status

@@ -35,7 +35,8 @@ elsewhere. `CONTRIBUTING.md` holds the pull request and AI-usage rules.
 - Build, which also type-checks: `npm run build`
 
 There are no automated tests. CI only lints, builds and checks the pull request
-description, so test changes by hand in the browser with a real save.
+description and commit messages, so test changes by hand in the browser with a
+real save.
 
 ## Code style
 
@@ -83,7 +84,7 @@ description, so test changes by hand in the browser with a real save.
 - End each commit message with a `Co-Authored-By:` line naming the AI model
   that wrote it, such as
   `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Name the model,
-  not just `Claude` or `Claude Code`.
+  not just `Claude` or `Claude Code`. CI checks this with gitlint.
 - Follow the rules in `CONTRIBUTING.md`. Don't open issues or pull requests, or
   post comments, unless the person you are working with asks you to after
   reviewing the content.
