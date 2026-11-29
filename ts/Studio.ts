@@ -18,38 +18,29 @@ import {
     industryInputLabels,
     industryOutputLabels,
 } from './industries';
-import {
-    InputTextOptions,
-    bootstrapIcon,
-    editDropdown,
-    editIndustryName,
-    editIndustryProducts,
-    editIndustryType,
-    editNumber,
-    editPermissions,
-    editQuaternion,
-    editRotator,
-    editSlider,
-    editString,
-    editText,
-    editTrackType,
-    editVector,
-} from './StudioEditor';
 import {MapLayers, RailroadMap} from './RailroadMap';
 import {UndoCommand, UndoHistory} from './UndoHistory';
 import {cubicBezierMinRadius, hermiteToBezier} from './util-bezier';
+import {editDropdown, editIndustryName, editIndustryType, editTrackType} from './ui/editDropdown';
+import {editIndustryProducts, editQuaternion, editRotator, editVector} from './ui/editNumbers';
+import {editString, editText} from './ui/editString';
 import {gvasToBlob, railroadToGvas} from './exporter';
+import {InputTextOptions} from './ui/InputTextOptions';
 import {Permission} from './Permission';
 import {Quaternion} from './Quaternion';
 import {Rotator} from './Rotator';
 import {SplineTrackType} from './SplineTrackType';
 import {Vector} from './Vector';
 import {VegetationUtil} from './VegetationUtil';
+import {bootstrapIcon} from './ui/bootstrapIcon';
 import {calculateSteepestGrade} from './Grade';
 import {catmullRomToHermite} from './util-catmullrom';
 import {clamp} from './math';
 import {createFilter} from './Filter';
 import {createPager} from './Pager';
+import {editNumber} from './ui/editNumber';
+import {editPermissions} from './ui/editPermissions';
+import {editSlider} from './ui/editSlider';
 import {handleError} from './index';
 import {simplifySplines} from './splines';
 import {textToString} from './util';
