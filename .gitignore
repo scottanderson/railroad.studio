@@ -5,3 +5,4 @@ railroad.studio/studio.js.map
 railroad.studio/ts*.js
 railroad.studio/vendors-*.js
 .vs/
+__pycache__
