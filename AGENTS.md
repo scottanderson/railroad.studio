@@ -36,9 +36,8 @@ elsewhere. `CONTRIBUTING.md` holds the pull request and AI-usage rules.
 - Fix formatting: `npm run format`
 - Build, which also type-checks: `npm run build`
 
-There are no automated tests. CI only lints, builds and checks the pull request
-description and commit messages, so test changes by hand in the browser with a
-real save.
+There are no automated tests. CI only lints, builds and checks commit messages,
+so test changes by hand in the browser with a real save.
 
 ## Code style
 
@@ -84,8 +83,7 @@ real save.
 - Fill in `.github/pull_request_template.md`, including the generative AI
   section and what was not tested.
 - Don't add AI session links, `Claude-Session:` trailers or "Generated with"
-  footers to commit messages or pull request descriptions. CI rejects pull
-  requests that link to AI sessions.
+  footers to commit messages; CI rejects them with gitlint.
 - End each commit message with a `Co-Authored-By:` line naming the AI model
   that wrote it, such as
   `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Name the model,

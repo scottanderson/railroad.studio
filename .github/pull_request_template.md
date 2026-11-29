@@ -26,4 +26,4 @@ Not tested:
 - [ ] No generative AI was used for this pull request
 - [ ] Generative AI was used, and I have followed the rules in CONTRIBUTING.md
 
-<!-- If AI was used, say which parts it was used for. Don't link to AI sessions or chats. -->
+<!-- If AI was used, say which parts it was used for. -->

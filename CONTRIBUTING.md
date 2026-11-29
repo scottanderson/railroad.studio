@@ -72,9 +72,10 @@ These rules also apply to work done in whole or in part with generative AI:
 
 - Disclose AI use in the pull request description, using the checkbox in the
   template, and say which parts it was used for.
-- Don't include links to AI sessions or chats, or tool-generated footers such as
-  "Generated with…", in pull request descriptions or commit messages. Pull
-  requests that link to AI sessions fail CI.
+- In commit messages, name the AI model in a `Co-Authored-By:` trailer, such as
+  `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`, not just `Claude`.
+  Don't include links to AI sessions or chats, or tool-generated footers such as
+  "Generated with…". CI checks commit messages for both.
 - AI tools must not open issues or pull requests, or post comments, by
   themselves. A human reads everything before it is posted and stands behind it.
 - You may use AI to review pull requests, but only post findings you have checked
