@@ -13,7 +13,9 @@ uploaded, and there is no server code.
     - `exporter.ts`: `Railroad` to `Gvas` to `Blob`
     - `Gvas.ts`, `Railroad.ts`: the data types
     - `Studio.ts`: the editor interface and its pages
-    - `StudioEditor.ts`: the click-to-edit value editors
+    - `ui`: the click-to-edit value editors, one file for each kind of input.
+      `saveContext.ts` holds the shared Save and Cancel controls and records
+      each saved edit for undo
     - `RailroadMap.ts`: the SVG map; `tool-*.ts` are map tools
     - `frames.ts`, `industries.ts`: frame and industry definitions, including the
       SVG shapes drawn on the map
