@@ -33,8 +33,8 @@ describes the main types.
 - Target the `mainline` branch. Pull requests are squashed when merged, and
   every merge to `mainline` is deployed to [railroad.studio](https://railroad.studio/)
   straight away.
-- Keep each pull request to one feature or fix. Big pull requests will be closed
-  unless they were agreed in an issue first.
+- Keep each pull request to one feature or fix. Pull requests over one thousand
+  lines of code that weren't agreed in an issue first will be asked to split up.
 - Leave out unrelated refactors, renames, reformatting and dependency updates.
   Dependabot handles dependencies.
 - Don't add runtime dependencies or frameworks without discussing it first. The
@@ -51,24 +51,29 @@ describes the main types.
       byte-for-byte identical to the original.
 - Interface changes need screenshots, showing before and after when an existing
   screen changes. Check both the light and dark themes.
+- Interface changes should fit the design of the rest of the app. If they
+  change it, explain why.
+- Frame and industry shapes drawn on the map must match the game.
 - Say what you did not test.
 - Update the README when you change behaviour it describes.
+- Write all text in English.
 
 ## Generative AI usage
 
-Using large language models (LLMs) is acceptable **if and only if** you review
-the result thoroughly yourself. **By opening a pull request, you confirm that:**
+You're welcome to use AI tools, including large language models (LLMs). You are
+responsible for everything you submit. **By opening a pull request, you confirm
+that:**
 
-- You have _personally_ reviewed all generated code and tested it, including edge
-  cases. A bad export can corrupt someone's save game.
-- You fully understand the pull request and can explain it.
-- Interface changes fit the design of the rest of the app, or you explain why
-  they should change it.
-- The change does not reduce code quality or maintainability.
+- If your changes could affect exported save files (the parser, importer and
+  exporter, or any code that changes `studio.railroad`), you have said so in the
+  description and tested them with a real save as described above. Reviewers
+  will look at those parts closely and may ask you to explain them. A bad export
+  can corrupt someone's save game.
+- You have tested every change yourself, including edge cases.
 - You own the rights to everything you submit, or its license and attribution are
   included.
 
-These rules also apply to work done in whole or in part with generative AI:
+When you use AI for any part of a pull request:
 
 - Disclose AI use in the pull request description, using the checkbox in the
   template, and say which parts it was used for.
@@ -80,10 +85,6 @@ These rules also apply to work done in whole or in part with generative AI:
   themselves. A human reads everything before it is posted and stands behind it.
 - You may use AI to review pull requests, but only post findings you have checked
   and agree with. Don't reply to AI review comments with more AI output.
-- All text is in English.
-- Don't include AI-generated images, icons or map imagery. This includes the SVG
-  shapes used to draw frames and industries on the map, which must match the
-  game.
 
 Instructions for AI coding agents are in [AGENTS.md](AGENTS.md).
 
