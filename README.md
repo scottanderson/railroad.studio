@@ -20,7 +20,8 @@ warn you before navigating away from the page.
 
 Edits made in the tables and on the Bulk Frames page can be undone and redone
 with the Undo and Redo buttons, or with Ctrl+Z and Ctrl+Y. Changes made with the
-map tools can't be undone, and they clear the undo history.
+map tools can't be undone, and they clear the undo history. Undoing every edit
+marks the save as unmodified again, unless it has changes that can't be undone.
 
 Most of the data in a .sav file can be modified through the studio interface by
 using the tabs at the top of the page.
