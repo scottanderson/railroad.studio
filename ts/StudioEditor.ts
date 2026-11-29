@@ -23,8 +23,29 @@ export function bootstrapIcon(className: string, label: string) {
     return i;
 }
 
-export function saveContext(
+/**
+ * Add a saved edit to the undo history, unless it didn't change anything.
+ * @param {Studio} studio
+ * @param {T} before the value before the edit
+ * @param {T} after the value that was saved
+ * @param {Function} saveValue the function that saved it
+ * @param {Function} same whether two values are equal
+ */
+function recordSave<T>(
     studio: Studio,
+    before: T,
+    after: T,
+    saveValue: (value: T) => unknown,
+    same: (a: T, b: T) => boolean = (a, b) => a === b,
+): void {
+    if (same(before, after)) return;
+    studio.recordEdit({
+        redo: () => saveValue(after),
+        undo: () => saveValue(before),
+    });
+}
+
+export function saveContext(
     input: Node,
     saveAction: () => boolean,
     cancelAction: () => boolean,
@@ -43,7 +64,6 @@ export function saveContext(
     const save = () => {
         const stayOpen = saveAction();
         if (stayOpen) return;
-        studio.setMapModified();
         pre.textContent = formatValue();
         // Close the edit control
         div.parentElement?.replaceChildren(pre);
@@ -96,8 +116,10 @@ export function editNumber(
     input.pattern = '[0-9]+';
     input.value = String(value);
     const onSave = () => {
+        const before = value;
         value = Number(input.value);
         value = saveValue(value);
+        recordSave(studio, before, value, saveValue);
         return onCancel();
     };
     const onCancel = () => {
@@ -109,7 +131,7 @@ export function editNumber(
         // Close the edit control
         return false;
     };
-    const [pre, save, cancel] = saveContext(studio, input, onSave, onCancel, formatValue);
+    const [pre, save, cancel] = saveContext(input, onSave, onCancel, formatValue);
     return pre;
 }
 
@@ -153,8 +175,10 @@ export function editPermissions(
         return {values};
     };
     const onSave = () => {
+        const before = value;
         value = getValue();
         value = saveValue(value);
+        recordSave(studio, before, value, saveValue, permissionEqual);
         return onCancel();
     };
     const onCancel = () => {
@@ -179,7 +203,7 @@ export function editPermissions(
     const form = document.createElement('form');
     form.classList.add('form-group', 'w-100');
     form.replaceChildren(vstack);
-    const [pre, save, cancel] = saveContext(studio, form, onSave, onCancel, formatValue);
+    const [pre, save, cancel] = saveContext(form, onSave, onCancel, formatValue);
     return pre;
 }
 
@@ -208,8 +232,10 @@ export function editSlider(
         }
     });
     const onSave = () => {
+        const before = value;
         value = Number(input.value);
         value = saveValue(value);
+        recordSave(studio, before, value, saveValue);
         return onCancel();
     };
     const onCancel = () => {
@@ -235,7 +261,7 @@ export function editSlider(
     const form = document.createElement('form');
     form.classList.add('form-group', 'w-100');
     form.replaceChildren(preview, input);
-    const [pre, save, cancel] = saveContext(studio, form, onSave, onCancel, formatValue);
+    const [pre, save, cancel] = saveContext(form, onSave, onCancel, formatValue);
     return pre;
 }
 
@@ -272,8 +298,10 @@ export function editString(
         }
     });
     const onSave = () => {
+        const before = value;
         value = checkbox.checked ? null : input.value;
         saveValue(value);
+        recordSave(studio, before, value, saveValue);
         return onCancel();
     };
     const onCancel = () => {
@@ -292,7 +320,7 @@ export function editString(
     const form = document.createElement('form');
     form.replaceChildren(checkbox, input);
     const formatValue = () => gvasToString(value);
-    const [pre, save, cancel] = saveContext(studio, form, onSave, onCancel, formatValue);
+    const [pre, save, cancel] = saveContext(form, onSave, onCancel, formatValue);
     return pre;
 }
 
@@ -301,7 +329,9 @@ export function editText(
     value: GvasText,
     saveValue: (value: GvasText) => void,
 ) {
-    return editString(studio, textToString(value), (value) => saveValue(stringToText(value)));
+    // Saving the original string, as undo does, puts back the original text rather than a copy built from the string
+    const original = textToString(value);
+    return editString(studio, original, (s) => saveValue(s === original ? value : stringToText(s)));
 }
 
 export function editNumbers(
@@ -345,8 +375,10 @@ export function editNumbers(
         vstack.appendChild(div);
     });
     const onSave = () => {
+        const before = value;
         value = inputs.map((i) => Number(i.value));
         value = saveValue(value);
+        recordSave(studio, before, value, saveValue, (a, b) => a.every((v, i) => v === b[i]));
         return onCancel();
     };
     const onCancel = () => {
@@ -358,7 +390,7 @@ export function editNumbers(
         // Close the edit control
         return false;
     };
-    const [pre, save, cancel] = saveContext(studio, vstack, onSave, onCancel, formatValue);
+    const [pre, save, cancel] = saveContext(vstack, onSave, onCancel, formatValue);
     return pre;
 }
 
@@ -516,8 +548,10 @@ export function editDropdown(
         }
     });
     const onSave = () => {
+        const before = value;
         value = select.value;
         saveValue(value);
+        recordSave(studio, before, value, saveValue);
         return onCancel();
     };
     const onCancel = () => {
@@ -530,6 +564,6 @@ export function editDropdown(
         return false;
     };
     const formatValue = () => (options[value] || 'Unknown');
-    const [pre, save, cancel] = saveContext(studio, select, onSave, onCancel, formatValue);
+    const [pre, save, cancel] = saveContext(select, onSave, onCancel, formatValue);
     return pre;
 }

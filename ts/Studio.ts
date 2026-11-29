@@ -36,6 +36,7 @@ import {
     editVector,
 } from './StudioEditor';
 import {MapLayers, RailroadMap} from './RailroadMap';
+import {UndoCommand, UndoHistory} from './UndoHistory';
 import {cubicBezierMinRadius, hermiteToBezier} from './util-bezier';
 import {gvasToBlob, railroadToGvas} from './exporter';
 import {Permission} from './Permission';
@@ -64,11 +65,15 @@ const INVERT_BEFORE_SAVE_GAME_VERSION = 231117;
 export class Studio {
     private modified: boolean;
     private readonly btnDownload: HTMLButtonElement;
+    private readonly btnRedo: HTMLButtonElement;
+    private readonly btnUndo: HTMLButtonElement;
     private readonly filename: string;
     private readonly header: HTMLHeadingElement;
     private readonly map: RailroadMap;
     private readonly originalSegmentCount: number;
     readonly railroad: Railroad;
+    private refreshPage: (() => void) | undefined;
+    private readonly undoHistory = new UndoHistory();
     private readonly vegetationUtil: VegetationUtil;
 
     constructor(filename: string, railroad: Railroad, headerElement: HTMLElement, content: HTMLElement) {
@@ -92,6 +97,7 @@ export class Studio {
         btnMap.addEventListener('click', () => {
             studioControls.replaceChildren(buttons, mapButtons);
             content.replaceChildren(mapDiv);
+            this.refreshPage = undefined;
             this.setTitle('Map');
             this.floatHeader(true);
         });
@@ -200,6 +206,7 @@ export class Studio {
             categories.push('unknown');
         }
         const resetFramePage = () => {
+            this.refreshPage = resetFramePage;
             const displayUnknownFrameTypes = numFramesWithUnknownTypes > 0 && checked['unknown'];
             const pageSize = 20;
             const filteredCategory = railroad.frames.filter((f) => {
@@ -257,44 +264,51 @@ export class Studio {
         const btnBulkFrames = document.createElement('button');
         btnBulkFrames.textContent = 'Bulk Frames';
         btnBulkFrames.classList.add('btn', 'btn-secondary');
-        btnBulkFrames.addEventListener('click', () => {
+        const showBulkFrames = () => {
+            this.refreshPage = showBulkFrames;
             const div = document.createElement('div');
             div.classList.add('mt-5', 'mb-5');
             studioControls.replaceChildren(buttons);
             content.replaceChildren(div);
             this.floatHeader(false);
             this.bulkFrames(div);
-        });
+        };
+        btnBulkFrames.addEventListener('click', showBulkFrames);
         // Industries
         const btnIndustries = document.createElement('button');
         btnIndustries.textContent = 'Industries';
         btnIndustries.classList.add('btn', 'btn-secondary');
-        btnIndustries.addEventListener('click', () => {
+        const showIndustries = () => {
+            this.refreshPage = showIndustries;
             const table = document.createElement('table');
             table.classList.add('table', 'table-striped', 'mt-5', 'mb-5');
             studioControls.replaceChildren(buttons);
             content.replaceChildren(table);
             this.floatHeader(false);
             this.industries(table);
-        });
+        };
+        btnIndustries.addEventListener('click', showIndustries);
         // Players
         const btnPlayers = document.createElement('button');
         btnPlayers.textContent = 'Players';
         btnPlayers.classList.add('btn', 'btn-secondary');
-        btnPlayers.addEventListener('click', () => {
+        const showPlayers = () => {
+            this.refreshPage = showPlayers;
             const table = document.createElement('table');
             table.classList.add('table', 'table-striped', 'mt-5', 'mb-5');
             studioControls.replaceChildren(buttons);
             content.replaceChildren(table);
             this.floatHeader(false);
             this.players(table);
-        });
+        };
+        btnPlayers.addEventListener('click', showPlayers);
         // Props
         const btnProps = document.createElement('button');
         btnProps.textContent = 'Props';
         btnProps.classList.add('btn', 'btn-secondary');
         let propPage = 0;
         const resetPropPage = () => {
+            this.refreshPage = resetPropPage;
             const pageSize = 20;
             const onPage = (page: number): void => {
                 propPage = page;
@@ -323,6 +337,7 @@ export class Studio {
         btnSplineTracks.classList.add('btn', 'btn-secondary');
         let splineTrackPage = 0;
         const resetSplineTrackPage = () => {
+            this.refreshPage = resetSplineTrackPage;
             const pageSize = 20;
             const onPage = (page: number): void => {
                 splineTrackPage = page;
@@ -368,12 +383,25 @@ export class Studio {
             window.URL.revokeObjectURL(url);
             a.remove();
         });
+        // Undo and redo
+        this.btnUndo = document.createElement('button');
+        this.btnUndo.classList.add('btn', 'btn-secondary');
+        this.btnUndo.title = 'Undo (Ctrl+Z)';
+        this.btnUndo.appendChild(bootstrapIcon('bi-arrow-counterclockwise', 'Undo'));
+        this.btnUndo.addEventListener('click', () => this.undo());
+        this.btnRedo = document.createElement('button');
+        this.btnRedo.classList.add('btn', 'btn-secondary');
+        this.btnRedo.title = 'Redo (Ctrl+Y)';
+        this.btnRedo.appendChild(bootstrapIcon('bi-arrow-clockwise', 'Redo'));
+        this.btnRedo.addEventListener('click', () => this.redo());
+        this.updateUndoButtons();
+        document.addEventListener('keydown', (e) => this.onKeyDown(e));
         // Toggle dark mode
         const btnDark = document.createElement('button');
         btnDark.classList.add('btn', 'btn-secondary');
         btnDark.appendChild(bootstrapIcon('bi-lightbulb', 'Toggle dark mode'));
         btnDark.addEventListener('click', toggleDarkMode);
-        buttons.replaceChildren(btnMap, btnDownload, btnDark);
+        buttons.replaceChildren(btnMap, btnDownload, this.btnUndo, this.btnRedo, btnDark);
         if (hasFrames) {
             buttons.insertBefore(btnFrames, btnDownload);
             buttons.insertBefore(btnBulkFrames, btnDownload);
@@ -1090,16 +1118,84 @@ export class Studio {
         }
     }
 
+    /**
+     * Mark the save as modified by a change that can't be undone. This also clears the undo history, because
+     * undoing earlier edits on top of that change could leave the save in a state it was never in.
+     * @param {boolean} affectsSplines
+     */
     setMapModified(affectsSplines = false) {
-        if (!this.modified) {
-            this.modified = true;
-            this.btnDownload.classList.replace('btn-secondary', 'btn-warning');
-            document.title = this.filename + '* - Railroad Studio';
-            const onBeforeUnload = (e: BeforeUnloadEvent) => e.returnValue = 'Changes you made may not be saved.';
-            window.addEventListener('beforeunload', onBeforeUnload, {capture: true});
-        }
+        this.undoHistory.clear();
+        this.updateUndoButtons();
+        this.markModified();
         if (affectsSplines) {
             this.logRadiusGrade();
+        }
+    }
+
+    /**
+     * Mark the save as modified by an edit that has just been made, and add it to the undo history.
+     * Use this instead of {@link setMapModified}, which would clear the history.
+     * @param {UndoCommand} command puts the save back the way it was before the edit, and makes the edit again
+     */
+    recordEdit(command: UndoCommand) {
+        this.undoHistory.add(command);
+        this.updateUndoButtons();
+        this.markModified();
+    }
+
+    /**
+     * Undo the last edit, and show the change on the current page.
+     */
+    undo() {
+        if (!this.undoHistory.undo()) return;
+        this.afterUndoRedo();
+    }
+
+    /**
+     * Redo the last edit that was undone, and show the change on the current page.
+     */
+    redo() {
+        if (!this.undoHistory.redo()) return;
+        this.afterUndoRedo();
+    }
+
+    private afterUndoRedo() {
+        this.updateUndoButtons();
+        this.markModified();
+        this.refreshPage?.();
+    }
+
+    private markModified() {
+        if (this.modified) return;
+        this.modified = true;
+        this.btnDownload.classList.replace('btn-secondary', 'btn-warning');
+        document.title = this.filename + '* - Railroad Studio';
+        const onBeforeUnload = (e: BeforeUnloadEvent) => e.returnValue = 'Changes you made may not be saved.';
+        window.addEventListener('beforeunload', onBeforeUnload, {capture: true});
+    }
+
+    private updateUndoButtons() {
+        this.btnUndo.disabled = !this.undoHistory.canUndo();
+        this.btnRedo.disabled = !this.undoHistory.canRedo();
+    }
+
+    private onKeyDown(e: KeyboardEvent) {
+        if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+        const target = e.target;
+        if (target instanceof HTMLInputElement ||
+            target instanceof HTMLSelectElement ||
+            target instanceof HTMLTextAreaElement ||
+            (target instanceof HTMLElement && target.isContentEditable)) {
+            // Leave the browser's own undo for text fields
+            return;
+        }
+        const key = e.key.toLowerCase();
+        if (key === 'z' && !e.shiftKey) {
+            e.preventDefault();
+            this.undo();
+        } else if ((key === 'z' && e.shiftKey) || (key === 'y' && !e.shiftKey)) {
+            e.preventDefault();
+            this.redo();
         }
     }
 
@@ -1393,7 +1489,8 @@ export class Studio {
                 editNumericState(frame, 'markerLightsRearRightState');
                 // Freight
                 if (hasCargoLimits(frameType)) {
-                    const freightType = frame.state.freightType ?? '';
+                    const originalFreightType = frame.state.freightType;
+                    const freightType = originalFreightType ?? '';
                     const setAmount = (amount: number) => frame.state.freightAmount = amount;
                     const limits: Partial<Record<CargoType, number>> = cargoLimits[frameType];
                     const limit = isCargoType(freightType) ? limits[freightType] ?? 0 : 0;
@@ -1412,6 +1509,8 @@ export class Studio {
                     const allowedCargo = Object.keys(limits) as CargoType[];
                     const setFreightType = (type: GvasString) => {
                         // TODO: Update freight amount limits
+                        // Saving the original type, as undo does, puts back null or an empty string as it was
+                        if (type === freightType) return frame.state.freightType = originalFreightType;
                         return frame.state.freightType = type === '' ? null : type;
                     };
                     if (allowedCargo.includes(freightType)) {
@@ -1436,55 +1535,38 @@ export class Studio {
         // Move Frame Actions
         const liftFrames = (value: number) => {
             if (this.railroad.frames.length === 0) return;
-            this.railroad.frames.forEach((frame: Frame) => {
-                frame.location.z += value;
+            const frames = this.railroad.frames.slice();
+            const before = frames.map((frame) => frame.location);
+            const after = before.map((location) => ({...location, z: location.z + value}));
+            const setLocations = (locations: Vector[]) => frames.forEach((frame, i) => frame.location = locations[i]);
+            setLocations(after);
+            this.recordEdit({
+                redo: () => setLocations(after),
+                undo: () => setLocations(before),
             });
-            this.setMapModified();
         };
 
         // Refill Consumables Action
-        const refillFuel = (): number => {
-            if (this.railroad.frames.length === 0) return 0;
-            let modificationCount = 0;
-            this.railroad.frames.forEach((frame: Frame) => {
-                const frameType = getFrameType(frame.type);
-                if (frameType === null) return;
-                const {max} = frameDefinitions[frameType];
-                if (typeof max === 'undefined') return;
-                if (max.boilerFuelAmount && frame.state.boilerFuelAmount !== max.boilerFuelAmount) {
-                    frame.state.boilerFuelAmount = max.boilerFuelAmount;
-                    this.setMapModified();
-                    modificationCount++;
-                }
-                if (max.tenderFuelAmount && frame.state.tenderFuelAmount !== max.tenderFuelAmount) {
-                    frame.state.tenderFuelAmount = max.tenderFuelAmount;
-                    this.setMapModified();
-                    modificationCount++;
-                }
-            });
-            return modificationCount;
+        type Consumable = 'boilerFuelAmount' | 'boilerWaterLevel' | 'tenderFuelAmount' | 'tenderWaterAmount';
+        type Refill = {before: number; frame: Frame; key: Consumable; max: number};
+        const findRefills = (keys: Consumable[]): Refill[] => this.railroad.frames.flatMap((frame) => {
+            const frameType = getFrameType(frame.type);
+            if (frameType === null) return [];
+            const {max} = frameDefinitions[frameType];
+            if (typeof max === 'undefined') return [];
+            return keys
+                .filter((key) => max[key] && frame.state[key] !== max[key])
+                .map((key) => ({before: frame.state[key], frame, key, max: max[key] ?? 0}));
+        });
+        const refill = (refills: Refill[]) => {
+            if (refills.length === 0) return;
+            const redo = () => refills.forEach(({frame, key, max}) => frame.state[key] = max);
+            const undo = () => refills.forEach(({before, frame, key}) => frame.state[key] = before);
+            redo();
+            this.recordEdit({redo, undo});
         };
-        const refillWater = (): number => {
-            if (this.railroad.frames.length === 0) return 0;
-            let modificationCount = 0;
-            this.railroad.frames.forEach((frame: Frame) => {
-                const frameType = getFrameType(frame.type);
-                if (frameType === null) return;
-                const {max} = frameDefinitions[frameType];
-                if (typeof max === 'undefined') return;
-                if (max.boilerWaterLevel && frame.state.boilerWaterLevel !== max.boilerWaterLevel) {
-                    frame.state.boilerWaterLevel = max.boilerWaterLevel;
-                    this.setMapModified();
-                    modificationCount++;
-                }
-                if (max.tenderWaterAmount && frame.state.tenderWaterAmount !== max.tenderWaterAmount) {
-                    frame.state.tenderWaterAmount = max.tenderWaterAmount;
-                    this.setMapModified();
-                    modificationCount++;
-                }
-            });
-            return modificationCount;
-        };
+        const refillFuel = (): Refill[] => findRefills(['boilerFuelAmount', 'tenderFuelAmount']);
+        const refillWater = (): Refill[] => findRefills(['boilerWaterLevel', 'tenderWaterAmount']);
 
         let h3 = document.createElement('h3');
         h3.classList.add('mb-3');
@@ -1514,8 +1596,11 @@ export class Studio {
         btnFillAll.classList.add('btn', 'btn-secondary');
         btnFillAll.textContent = 'Fill';
         btnFillAll.addEventListener('click', () => {
-            const w = refillWater();
-            const f = refillFuel();
+            const water = refillWater();
+            const fuel = refillFuel();
+            refill([...water, ...fuel]);
+            const w = water.length;
+            const f = fuel.length;
             const modificationCount = w + f;
             if (modificationCount > 0) {
                 console.log(`Added fuel to ${f} frames`);
@@ -1527,7 +1612,9 @@ export class Studio {
         btnFillFuel.classList.add('btn', 'btn-secondary');
         btnFillFuel.textContent = 'Fill';
         btnFillFuel.addEventListener('click', () => {
-            const modificationCount = refillFuel();
+            const fuel = refillFuel();
+            refill(fuel);
+            const modificationCount = fuel.length;
             if (modificationCount > 0) {
                 console.log(`Added fuel to ${modificationCount} frames`);
                 this.setTitle(`Added fuel to ${modificationCount} frames`);
@@ -1537,7 +1624,9 @@ export class Studio {
         btnFillWater.classList.add('btn', 'btn-secondary');
         btnFillWater.textContent = 'Fill';
         btnFillWater.addEventListener('click', () => {
-            const modificationCount = refillWater();
+            const water = refillWater();
+            refill(water);
+            const modificationCount = water.length;
             if (modificationCount > 0) {
                 console.log(`Added water to ${modificationCount} frames`);
                 this.setTitle(`Added water to ${modificationCount} frames`);
@@ -1611,7 +1700,9 @@ export class Studio {
             } else {
                 const industryName = getIndustryName(industry);
                 if (industryName !== null) {
-                    const setIndustryName = (name: IndustryName) => industry.type = name;
+                    // Saving the original name, as undo does, puts back the original type, which may be a legacy name
+                    const type = industry.type;
+                    const setIndustryName = (name: IndustryName) => industry.type = name === industryName ? type : name;
                     td.replaceChildren(editIndustryName(this, industryName, setIndustryName));
                 } else {
                     const setIndustryName = (name: GvasString) => industry.type = name;

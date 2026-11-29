@@ -63,8 +63,11 @@ real save.
   version constants at the top of `Studio.ts`.
 - Values written to a save must fit their GVAS type: `IntProperty` is a signed
   32-bit integer and `FloatProperty` is a 32-bit float.
-- After changing `studio.railroad`, call `studio.setMapModified()` so the
-  Download button and leave-page warning update. Pass `true` if splines changed.
+- After changing `studio.railroad`, call `studio.recordEdit()` with functions
+  that undo and redo the change, or `studio.setMapModified()` if it can't be
+  undone, which also clears the undo history. Either one updates the Download
+  button and leave-page warning. Pass `true` to `setMapModified()` if splines
+  changed.
 - Never commit save files.
 
 ## Git and pull requests

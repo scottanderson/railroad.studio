@@ -18,6 +18,10 @@ When you make a change, the app marks the save as having unsaved edits, and the
 Export button turns yellow to indicate pending changes. Your browser may also
 warn you before navigating away from the page.
 
+Edits made in the tables and on the Bulk Frames page can be undone and redone
+with the Undo and Redo buttons, or with Ctrl+Z and Ctrl+Y. Changes made with the
+map tools can't be undone, and they clear the undo history.
+
 Most of the data in a .sav file can be modified through the studio interface by
 using the tabs at the top of the page.
 
@@ -36,7 +40,8 @@ graphical editor, it is possible to use console commands to edit anything stored
 within a .sav file by loading that file in to Railroad Studio, modifying the
 `window.studio.railroad` object, and then exporting the file. It may be helpful
 to call functions which update the user interface, such as
-`window.studio.setMapModified()`, and `window.studio.map.refreshSplines()`.
+`window.studio.setMapModified()`, which also clears the undo history, and
+`window.studio.map.refreshSplines()`.
 
 The following commands can be pasted into the browser's JavaScript console.
 Note that these commands will only work after loading a save file:
