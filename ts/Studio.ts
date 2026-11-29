@@ -64,6 +64,8 @@ const INVERT_BEFORE_SAVE_GAME_VERSION = 231117;
  */
 export class Studio {
     private modified: boolean;
+    /** Whether the save has changes that aren't in the undo history */
+    private unrecordedChanges = false;
     private readonly btnDownload: HTMLButtonElement;
     private readonly btnRedo: HTMLButtonElement;
     private readonly btnUndo: HTMLButtonElement;
@@ -1124,27 +1126,29 @@ export class Studio {
      * @param {boolean} affectsSplines
      */
     setMapModified(affectsSplines = false) {
+        this.unrecordedChanges = true;
         this.undoHistory.clear();
         this.updateUndoButtons();
-        this.markModified();
+        this.updateModified();
         if (affectsSplines) {
             this.logRadiusGrade();
         }
     }
 
     /**
-     * Mark the save as modified by an edit that has just been made, and add it to the undo history.
+     * Add an edit that has just been made to the undo history, and mark the save as modified.
      * Use this instead of {@link setMapModified}, which would clear the history.
      * @param {UndoCommand} command puts the save back the way it was before the edit, and makes the edit again
      */
     recordEdit(command: UndoCommand) {
         this.undoHistory.add(command);
         this.updateUndoButtons();
-        this.markModified();
+        this.updateModified();
     }
 
     /**
-     * Undo the last edit, and show the change on the current page.
+     * Undo the last edit, and show the change on the current page. Undoing every edit marks the save as unmodified,
+     * unless it has changes that can't be undone.
      */
     undo() {
         if (!this.undoHistory.undo()) return;
@@ -1161,17 +1165,25 @@ export class Studio {
 
     private afterUndoRedo() {
         this.updateUndoButtons();
-        this.markModified();
+        this.updateModified();
         this.refreshPage?.();
     }
 
-    private markModified() {
-        if (this.modified) return;
-        this.modified = true;
-        this.btnDownload.classList.replace('btn-secondary', 'btn-warning');
-        document.title = this.filename + '* - Railroad Studio';
-        const onBeforeUnload = (e: BeforeUnloadEvent) => e.returnValue = 'Changes you made may not be saved.';
-        window.addEventListener('beforeunload', onBeforeUnload, {capture: true});
+    private readonly onBeforeUnload = (e: BeforeUnloadEvent) => e.returnValue = 'Changes you made may not be saved.';
+
+    private updateModified() {
+        const modified = this.unrecordedChanges || this.undoHistory.canUndo();
+        if (modified === this.modified) return;
+        this.modified = modified;
+        if (modified) {
+            this.btnDownload.classList.replace('btn-secondary', 'btn-warning');
+            document.title = this.filename + '* - Railroad Studio';
+            window.addEventListener('beforeunload', this.onBeforeUnload, {capture: true});
+        } else {
+            this.btnDownload.classList.replace('btn-warning', 'btn-secondary');
+            document.title = this.filename + ' - Railroad Studio';
+            window.removeEventListener('beforeunload', this.onBeforeUnload, {capture: true});
+        }
     }
 
     private updateUndoButtons() {
