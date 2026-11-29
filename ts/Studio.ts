@@ -1709,11 +1709,13 @@ export class Studio {
             }
             tr.appendChild(td);
             // Rotation
-            if (player.rotation) {
+            if (hasRotations) {
                 td = document.createElement('td');
-                const setPlayerRotation = (r: number) => player.rotation = r;
-                const options: InputTextOptions = {max: '180', min: '-180'};
-                td.replaceChildren(editNumber(this, player.rotation, options, setPlayerRotation));
+                if (typeof player.rotation !== 'undefined') {
+                    const setPlayerRotation = (r: number) => player.rotation = r;
+                    const options: InputTextOptions = {max: '180', min: '-180'};
+                    td.replaceChildren(editNumber(this, player.rotation, options, setPlayerRotation));
+                }
                 tr.appendChild(td);
             }
             // Permissions
