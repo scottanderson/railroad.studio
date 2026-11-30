@@ -990,16 +990,16 @@ export class Studio {
             return (n > d) ? `increased from ${d} to ${n} (+${pct}%)` : `decreased from ${d} to ${n} (-${pct}%)`;
         };
         btnMinimizeSegments.addEventListener('click', () => {
-            this.railroad.splines = simplifySplines(this.railroad, this.map.getMergeLimits());
-            const segmentCountAfter = this.railroad.splines.reduce((a, s) => a + s.segmentsVisible.length, 0);
+            if (this.map.isRendering()) return;
+            const splines = simplifySplines(this.railroad, this.map.getMergeLimits());
+            const segmentCountAfter = splines.reduce((a, s) => a + s.segmentsVisible.length, 0);
             if (segmentCountAfter > this.originalSegmentCount) {
                 btnMinimizeSegments.classList.replace('btn-secondary', 'btn-danger');
             } else if (segmentCountAfter < this.originalSegmentCount) {
                 this.setTitle(`Segment count ${fmtPercent(segmentCountAfter, this.originalSegmentCount)}`);
                 btnMinimizeSegments.classList.replace('btn-secondary', 'btn-success');
             }
-            this.setMapModified(true);
-            this.map.refreshSplines().then(() => {
+            this.map.replaceSplines('Minimized segment count', splines).then(() => {
                 if (segmentCountAfter < this.originalSegmentCount) {
                     this.setTitle(`Segment count ${fmtPercent(segmentCountAfter, this.originalSegmentCount)}`);
                 }
@@ -1157,11 +1157,23 @@ export class Studio {
      * Add an edit that has just been made to the undo history, and mark the save as modified.
      * Use this instead of {@link setMapModified}, which would clear the history.
      * @param {UndoCommand} command puts the save back the way it was before the edit, and makes the edit again
+     * @param {boolean} affectsSplines whether the edit, its undo and its redo change splines
      */
-    recordEdit(command: UndoCommand) {
-        this.undoHistory.add(command);
+    recordEdit(command: UndoCommand, affectsSplines = false) {
+        this.undoHistory.add(!affectsSplines ? command : {
+            label: command.label,
+            redo: () => {
+                command.redo();
+                this.logRadiusGrade();
+            },
+            undo: () => {
+                command.undo();
+                this.logRadiusGrade();
+            },
+        });
         this.updateUndoButtons();
         this.updateModified();
+        if (affectsSplines) this.logRadiusGrade();
     }
 
     /**
@@ -1169,7 +1181,7 @@ export class Studio {
      * unless it has changes that can't be undone.
      */
     undo() {
-        if (!this.undoHistory.undo()) return;
+        if (this.map.isRendering() || !this.undoHistory.undo()) return;
         this.afterUndoRedo();
     }
 
@@ -1177,7 +1189,7 @@ export class Studio {
      * Redo the last edit that was undone, and show the change on the current page.
      */
     redo() {
-        if (!this.undoHistory.redo()) return;
+        if (this.map.isRendering() || !this.undoHistory.redo()) return;
         this.afterUndoRedo();
     }
 
@@ -1187,6 +1199,7 @@ export class Studio {
      * @param {number} position
      */
     jumpTo(position: number) {
+        if (this.map.isRendering()) return;
         let changed = false;
         while (this.undoHistory.position() > position && this.undoHistory.undo()) changed = true;
         while (this.undoHistory.position() < position && this.undoHistory.redo()) changed = true;

@@ -18,10 +18,11 @@ When you make a change, the app marks the save as having unsaved edits, and the
 Export button turns yellow to indicate pending changes. Your browser may also
 warn you before navigating away from the page.
 
-Edits made in the tables and on the Bulk Frames page can be undone and redone
-with the Undo and Redo buttons, or with Ctrl+Z and Ctrl+Y. Changes made with the
-map tools can't be undone, and they clear the undo history. Undoing every edit
-marks the save as unmodified again, unless it has changes that can't be undone.
+Edits made in the tables, on the Bulk Frames page and with the map tools can be
+undone and redone with the Undo and Redo buttons, or with Ctrl+Z and Ctrl+Y.
+Changes to trees and vegetation can't be undone yet, and they clear the undo
+history. Undoing every edit marks the save as unmodified again, unless it has
+changes that can't be undone.
 The History page lists every edit; click one to undo or redo back to it.
 
 Most of the data in a .sav file can be modified through the studio interface by
