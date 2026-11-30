@@ -5,6 +5,7 @@ import {Studio} from '../Studio';
 
 export function editDropdown(
     studio: Studio,
+    label: string,
     value: string,
     options: Record<string, string>,
     saveValue: (value: string) => unknown,
@@ -31,7 +32,7 @@ export function editDropdown(
         const before = value;
         value = select.value;
         saveValue(value);
-        recordSave(studio, before, value, saveValue);
+        recordSave(studio, label, before, value, saveValue);
         return onCancel();
     };
     const onCancel = () => {
@@ -50,15 +51,17 @@ export function editDropdown(
 
 export function editIndustryName(
     studio: Studio,
+    label: string,
     name: IndustryName,
     saveValue: (value: IndustryName) => void,
 ): Node {
     const save = (value: string) => saveValue(value as IndustryName);
-    return editDropdown(studio, name, industryNames, save);
+    return editDropdown(studio, label, name, industryNames, save);
 }
 
 export function editIndustryType(
     studio: Studio,
+    label: string,
     type: IndustryType,
     saveValue: (value: IndustryType) => void,
 ): Node {
@@ -69,11 +72,12 @@ export function editIndustryType(
         options[type] = isIndustryName(name) ? industryNames[name] : name;
     }
     const save = (value: string) => saveValue(Number(value));
-    return editDropdown(studio, String(type), options, save);
+    return editDropdown(studio, label, String(type), options, save);
 }
 
 export function editTrackType(
     studio: Studio,
+    label: string,
     type: SplineTrackType,
     saveValue: (value: SplineTrackType) => unknown,
 ): Node {
@@ -81,5 +85,5 @@ export function editTrackType(
         Object.values(SplineTrackType)
             .map((v) => [v, v]));
     const save = (value: string) => saveValue(value as SplineTrackType);
-    return editDropdown(studio, type, options, save);
+    return editDropdown(studio, label, type, options, save);
 }

@@ -2,6 +2,8 @@
  * An edit that can be undone and redone.
  */
 export type UndoCommand = {
+    /** Describes the edit in the undo history */
+    label: string;
     redo: () => void;
     undo: () => void;
 };
@@ -36,6 +38,22 @@ export class UndoHistory {
     clear(): void {
         this.commands = [];
         this.index = 0;
+    }
+
+    /**
+     * The label of every edit, oldest first, including edits that were undone and can be redone.
+     * @return {string[]}
+     */
+    labels(): string[] {
+        return this.commands.map((command) => command.label);
+    }
+
+    /**
+     * How many edits are currently applied, counting from the oldest.
+     * @return {number}
+     */
+    position(): number {
+        return this.index;
     }
 
     /**

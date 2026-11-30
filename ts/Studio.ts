@@ -16,6 +16,7 @@ import {
     IndustryType,
     getIndustryName,
     industryInputLabels,
+    industryNames,
     industryOutputLabels,
 } from './industries';
 import {MapLayers, RailroadMap} from './RailroadMap';
@@ -51,6 +52,18 @@ const NEWEST_TESTED_SAVE_GAME_VERSION = 231117;
 const INVERT_BEFORE_SAVE_GAME_VERSION = 231117;
 
 /**
+ * Describe a frame by its type, number and name.
+ * @param {Frame} frame
+ * @return {string}
+ */
+export function frameLabel(frame: Frame): string {
+    const frameType = getFrameType(frame.type);
+    return (frameType !== null ? frameDefinitions[frameType].name + ' ' : '') +
+        (frame.number ? '#' + gvasToString(textToString(frame.number)) + ' ' : '') +
+        (frame.name ? gvasToString(textToString(frame.name)) : '');
+}
+
+/**
  * Web UI for editing a Railroad object.
  */
 export class Studio {
@@ -66,6 +79,8 @@ export class Studio {
     private readonly originalSegmentCount: number;
     readonly railroad: Railroad;
     private refreshPage: (() => void) | undefined;
+    // The History page's list while it is shown, so changes made in the background show up
+    private historyList: HTMLDivElement | undefined;
     private readonly undoHistory = new UndoHistory();
     private readonly vegetationUtil: VegetationUtil;
 
@@ -353,6 +368,22 @@ export class Studio {
             this.splineTracks(table, first, last);
         };
         btnSplineTracks.addEventListener('click', resetSplineTrackPage);
+        // History
+        const btnHistory = document.createElement('button');
+        btnHistory.classList.add('btn', 'btn-secondary');
+        btnHistory.title = 'History';
+        btnHistory.appendChild(bootstrapIcon('bi-clock-history', 'History'));
+        const showHistory = () => {
+            this.refreshPage = showHistory;
+            const list = document.createElement('div');
+            list.classList.add('list-group', 'mt-5', 'mb-5');
+            studioControls.replaceChildren(buttons);
+            content.replaceChildren(list);
+            this.floatHeader(false);
+            this.historyList = list;
+            this.history(list);
+        };
+        btnHistory.addEventListener('click', showHistory);
         // Export
         const btnDownload = document.createElement('button');
         const imgDownload = bootstrapIcon('bi-download', 'Download');
@@ -379,12 +410,10 @@ export class Studio {
         // Undo and redo
         this.btnUndo = document.createElement('button');
         this.btnUndo.classList.add('btn', 'btn-secondary');
-        this.btnUndo.title = 'Undo (Ctrl+Z)';
         this.btnUndo.appendChild(bootstrapIcon('bi-arrow-counterclockwise', 'Undo'));
         this.btnUndo.addEventListener('click', () => this.undo());
         this.btnRedo = document.createElement('button');
         this.btnRedo.classList.add('btn', 'btn-secondary');
-        this.btnRedo.title = 'Redo (Ctrl+Y)';
         this.btnRedo.appendChild(bootstrapIcon('bi-arrow-clockwise', 'Redo'));
         this.btnRedo.addEventListener('click', () => this.redo());
         this.updateUndoButtons();
@@ -394,7 +423,7 @@ export class Studio {
         btnDark.classList.add('btn', 'btn-secondary');
         btnDark.appendChild(bootstrapIcon('bi-lightbulb', 'Toggle dark mode'));
         btnDark.addEventListener('click', toggleDarkMode);
-        buttons.replaceChildren(btnMap, btnDownload, this.btnUndo, this.btnRedo, btnDark);
+        buttons.replaceChildren(btnMap, btnDownload, this.btnUndo, this.btnRedo, btnHistory, btnDark);
         if (hasFrames) {
             buttons.insertBefore(btnFrames, btnDownload);
             buttons.insertBefore(btnBulkFrames, btnDownload);
@@ -664,9 +693,7 @@ export class Studio {
             const btnFrame = document.createElement('button');
             const imgFrame = document.createElement('i');
             const frameType = getFrameType(frame.type);
-            const text = (frameType !== null ? frameDefinitions[frameType].name + ' ' : '') +
-                (frame.number ? '#' + gvasToString(textToString(frame.number)) + ' ' : '') +
-                (frame.name ? gvasToString(textToString(frame.name)) : '');
+            const text = frameLabel(frame);
             const txtFrame = document.createTextNode(` ${text} `);
             imgFrame.classList.add('bi', 'bi-geo');
             btnFrame.classList.add('dropdown-item', 'text-nowrap');
@@ -1154,6 +1181,18 @@ export class Studio {
         this.afterUndoRedo();
     }
 
+    /**
+     * Undo or redo edits until the given number of edits, counting from the oldest, are applied, and show the change
+     * on the current page.
+     * @param {number} position
+     */
+    jumpTo(position: number) {
+        let changed = false;
+        while (this.undoHistory.position() > position && this.undoHistory.undo()) changed = true;
+        while (this.undoHistory.position() < position && this.undoHistory.redo()) changed = true;
+        if (changed) this.afterUndoRedo();
+    }
+
     private afterUndoRedo() {
         this.updateUndoButtons();
         this.updateModified();
@@ -1178,8 +1217,14 @@ export class Studio {
     }
 
     private updateUndoButtons() {
+        const labels = this.undoHistory.labels();
+        const position = this.undoHistory.position();
         this.btnUndo.disabled = !this.undoHistory.canUndo();
+        this.btnUndo.title = this.btnUndo.disabled ? 'Undo (Ctrl+Z)' : `Undo ${labels[position - 1]} (Ctrl+Z)`;
         this.btnRedo.disabled = !this.undoHistory.canRedo();
+        this.btnRedo.title = this.btnRedo.disabled ? 'Redo (Ctrl+Y)' : `Redo ${labels[position]} (Ctrl+Y)`;
+        // An async tool can finish while the History page is open
+        if (this.historyList?.isConnected) this.history(this.historyList);
     }
 
     private onKeyDown(e: KeyboardEvent) {
@@ -1277,6 +1322,7 @@ export class Studio {
         table.appendChild(tbody);
         for (let idx = first; idx <= last; idx++) {
             const track = this.railroad.splineTracks[idx];
+            const what = `Spline track ${idx}`;
             tr = document.createElement('tr');
             tbody.appendChild(tr);
             // ID
@@ -1286,47 +1332,49 @@ export class Studio {
             // Location
             td = document.createElement('td');
             const setTrackLocation = (location: Vector) => track.location = location;
-            td.replaceChildren(editVector(this, track.location, setTrackLocation));
+            td.replaceChildren(editVector(this, `${what}: Location`, track.location, setTrackLocation));
             tr.appendChild(td);
             // Start point
             td = document.createElement('td');
             const setTrackStartPoint = (startPoint: Vector) => track.startPoint = startPoint;
-            td.replaceChildren(editVector(this, track.startPoint, setTrackStartPoint));
+            td.replaceChildren(editVector(this, `${what}: Start point`, track.startPoint, setTrackStartPoint));
             tr.appendChild(td);
             // End point
             td = document.createElement('td');
             const setTrackEndPoint = (endPoint: Vector) => track.endPoint = endPoint;
-            td.replaceChildren(editVector(this, track.endPoint, setTrackEndPoint));
+            td.replaceChildren(editVector(this, `${what}: End point`, track.endPoint, setTrackEndPoint));
             tr.appendChild(td);
             // Start tangent
             td = document.createElement('td');
             const setTrackStartTangent = (startTangent: Vector) => track.startTangent = startTangent;
-            td.replaceChildren(editVector(this, track.startTangent, setTrackStartTangent));
+            td.replaceChildren(editVector(this, `${what}: Start tangent`, track.startTangent, setTrackStartTangent));
             tr.appendChild(td);
             // End tangent
             td = document.createElement('td');
             const setTrackEndTangent = (endTangent: Vector) => track.endTangent = endTangent;
-            td.replaceChildren(editVector(this, track.endTangent, setTrackEndTangent));
+            td.replaceChildren(editVector(this, `${what}: End tangent`, track.endTangent, setTrackEndTangent));
             tr.appendChild(td);
             // Paint style
             td = document.createElement('td');
             const setTrackPaintStyle = (paintStyle: number) => track.paintStyle = paintStyle;
-            td.replaceChildren(editNumber(this, track.paintStyle, {min: '0'}, setTrackPaintStyle));
+            td.replaceChildren(editNumber(
+                this, `${what}: Paint style`, track.paintStyle, {min: '0'}, setTrackPaintStyle));
             tr.appendChild(td);
             // Rotation
             td = document.createElement('td');
             const setTrackRotation = (rotation: Rotator) => track.rotation = rotation;
-            td.replaceChildren(editRotator(this, track.rotation, setTrackRotation));
+            td.replaceChildren(editRotator(this, `${what}: Rotation`, track.rotation, setTrackRotation));
             tr.appendChild(td);
             // Switch state
             td = document.createElement('td');
             const setTrackSwitchState = (switchState: number) => track.switchState = switchState;
-            td.replaceChildren(editNumber(this, track.switchState, {min: '0'}, setTrackSwitchState));
+            td.replaceChildren(editNumber(
+                this, `${what}: Switch state`, track.switchState, {min: '0'}, setTrackSwitchState));
             tr.appendChild(td);
             // Type
             td = document.createElement('td');
             const setTrackType = (type: SplineTrackType) => track.type = type;
-            td.replaceChildren(editTrackType(this, track.type as SplineTrackType, setTrackType));
+            td.replaceChildren(editTrackType(this, `${what}: Type`, track.type as SplineTrackType, setTrackType));
             tr.appendChild(td);
         }
     }
@@ -1362,16 +1410,17 @@ export class Studio {
                 td.textContent = frame.type;
                 td.classList.add('table-warning');
             }
+            const what = frameLabel(frame).trim() || frame.type;
             tr.appendChild(td);
             // Name
             td = document.createElement('td');
             const setFrameName = (name: GvasText) => frame.name = name;
-            td.appendChild(editText(this, frame.name, setFrameName));
+            td.appendChild(editText(this, `${what}: Name`, frame.name, setFrameName));
             tr.appendChild(td);
             // Number
             td = document.createElement('td');
             const setFrameNumber = (frameNo: GvasText) => frame.number = frameNo;
-            td.appendChild(editText(this, frame.number, setFrameNumber));
+            td.appendChild(editText(this, `${what}: Number`, frame.number, setFrameNumber));
             tr.appendChild(td);
             // State table
             td = document.createElement('td');
@@ -1399,10 +1448,10 @@ export class Studio {
             };
             // Location
             const setFrameLocation = (location: Vector) => frame.location = location;
-            addStat('Location', editVector(this, frame.location, setFrameLocation));
+            addStat('Location', editVector(this, `${what}: Location`, frame.location, setFrameLocation));
             // Rotation
             const setFrameRotation = (rotation: Rotator) => frame.rotation = rotation;
-            addStat('Rotation', editRotator(this, frame.rotation, setFrameRotation));
+            addStat('Rotation', editRotator(this, `${what}: Rotation`, frame.rotation, setFrameRotation));
             // Frame state
             if (frameType !== null) {
                 const frameDef = frameDefinitions[frameType];
@@ -1452,15 +1501,16 @@ export class Studio {
                         }
                         return result;
                     };
+                    const label = `${what}: ${meta.name}`;
                     let form: Node;
                     if (!('type' in meta && meta.type)) {
-                        form = editNumber(this, value, options, saveValue, formatValue);
+                        form = editNumber(this, label, value, options, saveValue, formatValue);
                     } else if (meta.type === 'slider') {
-                        form = editSlider(this, value, options, saveValue, formatValue);
+                        form = editSlider(this, label, value, options, saveValue, formatValue);
                     } else {
                         const saveString = (value: string) => saveValue(Number(value));
                         const optionDict = Object.fromEntries(Object.entries(meta.type));
-                        form = editDropdown(this, String(value), optionDict, saveString);
+                        form = editDropdown(this, label, String(value), optionDict, saveString);
                     }
                     addStat(meta.name, form, tooltip, c);
                 };
@@ -1499,7 +1549,8 @@ export class Studio {
                     const limit = isCargoType(freightType) ? limits[freightType] ?? 0 : 0;
                     const max = String(limit);
                     const options: InputTextOptions = {max, min: '0'};
-                    const form = editNumber(this, frame.state.freightAmount, options, setAmount);
+                    const form = editNumber(
+                        this, `${what}: Freight Amount`, frame.state.freightAmount, options, setAmount);
                     if (isCargoType(freightType) &&
                         typeof limits[freightType] !== 'undefined' &&
                         frame.state.freightAmount > limit) {
@@ -1519,17 +1570,41 @@ export class Studio {
                     if (allowedCargo.includes(freightType)) {
                         const entries = allowedCargo.map((t) => [t, cargoTypes[t]] as [string, string]);
                         const typeOptions = Object.fromEntries(entries);
-                        const form = editDropdown(this, freightType, typeOptions, setFreightType);
+                        const form = editDropdown(
+                            this, `${what}: Freight Type`, freightType, typeOptions, setFreightType);
                         addStat('Freight Type', form);
                     } else {
                         const title = `Unexpected freight type ${freightType} for ${frameType}`;
                         const c = 'table-warning';
-                        const form = editString(this, freightType, setFreightType);
+                        const form = editString(this, `${what}: Freight Type`, freightType, setFreightType);
                         addStat('Freight Type', form, title, c);
                     }
                 }
             }
         }
+    }
+
+    private history(list: HTMLDivElement): void {
+        this.setTitle('History');
+        const position = this.undoHistory.position();
+        // The first entry is the save before any edit in the history
+        const start = this.unrecordedChanges ? 'Changes that can\'t be undone' : `Opened ${this.filename}`;
+        const entries = [start, ...this.undoHistory.labels()].map((label, i) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.classList.add('list-group-item', 'list-group-item-action');
+            button.textContent = label;
+            if (i === position) {
+                button.classList.add('active');
+                button.setAttribute('aria-current', 'true');
+            } else if (i > position) {
+                // Undone, and can be redone
+                button.classList.add('text-body-secondary');
+            }
+            button.addEventListener('click', () => this.jumpTo(i));
+            return button;
+        });
+        list.replaceChildren(...entries);
     }
 
     private bulkFrames(outerDiv: HTMLDivElement) {
@@ -1544,6 +1619,7 @@ export class Studio {
             const setLocations = (locations: Vector[]) => frames.forEach((frame, i) => frame.location = locations[i]);
             setLocations(after);
             this.recordEdit({
+                label: `Lifted ${frames.length} frames ${value / 100}m`,
                 redo: () => setLocations(after),
                 undo: () => setLocations(before),
             });
@@ -1561,12 +1637,12 @@ export class Studio {
                 .filter((key) => max[key] && frame.state[key] !== max[key])
                 .map((key) => ({before: frame.state[key], frame, key, max: max[key] ?? 0}));
         });
-        const refill = (refills: Refill[]) => {
+        const refill = (label: string, refills: Refill[]) => {
             if (refills.length === 0) return;
             const redo = () => refills.forEach(({frame, key, max}) => frame.state[key] = max);
             const undo = () => refills.forEach(({before, frame, key}) => frame.state[key] = before);
             redo();
-            this.recordEdit({redo, undo});
+            this.recordEdit({label, redo, undo});
         };
         const refillFuel = (): Refill[] => findRefills(['boilerFuelAmount', 'tenderFuelAmount']);
         const refillWater = (): Refill[] => findRefills(['boilerWaterLevel', 'tenderWaterAmount']);
@@ -1601,7 +1677,7 @@ export class Studio {
         btnFillAll.addEventListener('click', () => {
             const water = refillWater();
             const fuel = refillFuel();
-            refill([...water, ...fuel]);
+            refill('Filled fuel and water', [...water, ...fuel]);
             const w = water.length;
             const f = fuel.length;
             const modificationCount = w + f;
@@ -1616,7 +1692,7 @@ export class Studio {
         btnFillFuel.textContent = 'Fill';
         btnFillFuel.addEventListener('click', () => {
             const fuel = refillFuel();
-            refill(fuel);
+            refill('Filled fuel', fuel);
             const modificationCount = fuel.length;
             if (modificationCount > 0) {
                 console.log(`Added fuel to ${modificationCount} frames`);
@@ -1628,7 +1704,7 @@ export class Studio {
         btnFillWater.textContent = 'Fill';
         btnFillWater.addEventListener('click', () => {
             const water = refillWater();
-            refill(water);
+            refill('Filled water', water);
             const modificationCount = water.length;
             if (modificationCount > 0) {
                 console.log(`Added water to ${modificationCount} frames`);
@@ -1693,23 +1769,25 @@ export class Studio {
         const tbody = document.createElement('tbody');
         table.appendChild(tbody);
         for (const industry of this.railroad.industries) {
+            const knownName = getIndustryName(industry);
+            const what = knownName ? industryNames[knownName] : `Industry ${industry.type}`;
             tr = document.createElement('tr');
             tbody.appendChild(tr);
             // Industry type
             let td = document.createElement('td');
             if (typeof industry.type === 'number') {
                 const setIndustryType = (type: IndustryType) => industry.type = type;
-                td.replaceChildren(editIndustryType(this, industry.type, setIndustryType));
+                td.replaceChildren(editIndustryType(this, `${what}: Type`, industry.type, setIndustryType));
             } else {
                 const industryName = getIndustryName(industry);
                 if (industryName !== null) {
                     // Saving the original name, as undo does, puts back the original type, which may be a legacy name
                     const type = industry.type;
                     const setIndustryName = (name: IndustryName) => industry.type = name === industryName ? type : name;
-                    td.replaceChildren(editIndustryName(this, industryName, setIndustryName));
+                    td.replaceChildren(editIndustryName(this, `${what}: Type`, industryName, setIndustryName));
                 } else {
                     const setIndustryName = (name: GvasString) => industry.type = name;
-                    td.replaceChildren(editString(this, industry.type, setIndustryName));
+                    td.replaceChildren(editString(this, `${what}: Type`, industry.type, setIndustryName));
                     td.classList.add('table-warning');
                 }
             }
@@ -1725,7 +1803,8 @@ export class Studio {
                 'Unknown Input Slot 4',
             ];
             const inputLabels = industryName ? industryInputLabels[industryName] ?? defaultLabelsI : defaultLabelsI;
-            td.appendChild(editIndustryProducts(this, 'Input', inputLabels, industry.inputs, setIndustryInputs));
+            td.appendChild(editIndustryProducts(
+                this, `${what}: Inputs`, 'Input', inputLabels, industry.inputs, setIndustryInputs));
             if (inputLabels === defaultLabelsI && !industry.inputs.every((v) => v === 0)) {
                 td.classList.add('table-warning');
             }
@@ -1740,7 +1819,8 @@ export class Studio {
                 'Unknown Output Slot 4',
             ];
             const outputLabels = industryName ? industryOutputLabels[industryName] ?? defaultLabelsO : defaultLabelsO;
-            td.appendChild(editIndustryProducts(this, 'Output', outputLabels, industry.outputs, setIndustryOutputs));
+            td.appendChild(editIndustryProducts(
+                this, `${what}: Outputs`, 'Output', outputLabels, industry.outputs, setIndustryOutputs));
             if (outputLabels === defaultLabelsO && !industry.outputs.every((v) => v === 0)) {
                 td.classList.add('table-warning');
             }
@@ -1748,12 +1828,12 @@ export class Studio {
             // Location
             td = document.createElement('td');
             const setIndustryLocation = (location: Vector) => industry.location = location;
-            td.replaceChildren(editVector(this, industry.location, setIndustryLocation));
+            td.replaceChildren(editVector(this, `${what}: Location`, industry.location, setIndustryLocation));
             tr.appendChild(td);
             // Rotation
             td = document.createElement('td');
             const setIndustryRotation = (rotation: Rotator) => industry.rotation = rotation;
-            td.replaceChildren(editRotator(this, industry.rotation, setIndustryRotation));
+            td.replaceChildren(editRotator(this, `${what}: Rotation`, industry.rotation, setIndustryRotation));
             tr.appendChild(td);
         }
     }
@@ -1777,6 +1857,7 @@ export class Studio {
         const tbody = document.createElement('tbody');
         table.appendChild(tbody);
         for (const player of this.railroad.players) {
+            const what = `Player ${player.name}`;
             tr = document.createElement('tr');
             tbody.appendChild(tr);
             // ID
@@ -1789,17 +1870,18 @@ export class Studio {
             tr.appendChild(td);
             // Money
             td = document.createElement('td');
-            td.appendChild(editNumber(this, player.money, {min: '0'}, (money) => player.money = money));
+            td.appendChild(editNumber(
+                this, `${what}: Money`, player.money, {min: '0'}, (money) => player.money = money));
             tr.appendChild(td);
             // XP
             td = document.createElement('td');
-            td.appendChild(editNumber(this, player.xp, {min: '0'}, (xp) => player.xp = xp));
+            td.appendChild(editNumber(this, `${what}: XP`, player.xp, {min: '0'}, (xp) => player.xp = xp));
             tr.appendChild(td);
             // Location
             td = document.createElement('td');
             if (player.location) {
                 const setPlayerLocation = (location: Vector): Vector => player.location = location;
-                td.appendChild(editVector(this, player.location, setPlayerLocation));
+                td.appendChild(editVector(this, `${what}: Location`, player.location, setPlayerLocation));
             }
             tr.appendChild(td);
             // Rotation
@@ -1808,7 +1890,8 @@ export class Studio {
                 if (typeof player.rotation !== 'undefined') {
                     const setPlayerRotation = (r: number) => player.rotation = r;
                     const options: InputTextOptions = {max: '180', min: '-180'};
-                    td.replaceChildren(editNumber(this, player.rotation, options, setPlayerRotation));
+                    td.replaceChildren(editNumber(
+                        this, `${what}: Rotation`, player.rotation, options, setPlayerRotation));
                 }
                 tr.appendChild(td);
             }
@@ -1816,7 +1899,7 @@ export class Studio {
             if (hasPermissions) {
                 td = document.createElement('td');
                 const setPlayerPermissions = (p: Permission | undefined) => player.permissions = p;
-                td.appendChild(editPermissions(this, player.permissions, setPlayerPermissions));
+                td.appendChild(editPermissions(this, `${what}: Permissions`, player.permissions, setPlayerPermissions));
                 tr.appendChild(td);
             }
         }
@@ -1837,6 +1920,7 @@ export class Studio {
         table.appendChild(tbody);
         for (let idx = first; idx <= last; idx++) {
             const prop = this.railroad.props[idx];
+            const what = `Prop ${idx}`;
             tr = document.createElement('tr');
             tbody.appendChild(tr);
             // ID
@@ -1846,26 +1930,26 @@ export class Studio {
             // Name
             td = document.createElement('td');
             const setPropName = (name: GvasString): GvasString => prop.name = name;
-            td.appendChild(editString(this, prop.name, setPropName));
+            td.appendChild(editString(this, `${what}: Name`, prop.name, setPropName));
             tr.appendChild(td);
             // Text
             td = document.createElement('td');
-            td.appendChild(editText(this, prop.text, (text) => prop.text = text));
+            td.appendChild(editText(this, `${what}: Text`, prop.text, (text) => prop.text = text));
             tr.appendChild(td);
             // Location
             td = document.createElement('td');
             const setPropLocation = (location: Vector): Vector => prop.transform.translation = location;
-            td.appendChild(editVector(this, prop.transform.translation, setPropLocation));
+            td.appendChild(editVector(this, `${what}: Location`, prop.transform.translation, setPropLocation));
             tr.appendChild(td);
             // Rotation
             td = document.createElement('td');
             const setPropRotation = (rotation: Quaternion) => prop.transform.rotation = rotation;
-            td.replaceChildren(editQuaternion(this, prop.transform.rotation, setPropRotation));
+            td.replaceChildren(editQuaternion(this, `${what}: Rotation`, prop.transform.rotation, setPropRotation));
             tr.appendChild(td);
             // Scale
             td = document.createElement('td');
             const setPropScale = (scale: Vector) => prop.transform.scale3d = scale;
-            td.replaceChildren(editVector(this, prop.transform.scale3d, setPropScale));
+            td.replaceChildren(editVector(this, `${what}: Scale`, prop.transform.scale3d, setPropScale));
             tr.appendChild(td);
         }
     }

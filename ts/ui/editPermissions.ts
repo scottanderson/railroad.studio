@@ -4,6 +4,7 @@ import {Studio} from '../Studio';
 
 export function editPermissions(
     studio: Studio,
+    label: string,
     value: Permission | undefined,
     saveValue: (value: Permission | undefined) => Permission | undefined,
 ) {
@@ -45,7 +46,7 @@ export function editPermissions(
         const before = value;
         value = getValue();
         value = saveValue(value);
-        recordSave(studio, before, value, saveValue, permissionEqual);
+        recordSave(studio, label, before, value, saveValue, permissionEqual);
         return onCancel();
     };
     const onCancel = () => {

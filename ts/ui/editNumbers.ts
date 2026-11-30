@@ -9,6 +9,7 @@ import {Vector} from '../Vector';
 
 export function editNumbers(
     studio: Studio,
+    label: string,
     labels: string[],
     value: number[],
     display: (value: number[]) => string,
@@ -51,7 +52,7 @@ export function editNumbers(
         const before = value;
         value = inputs.map((i) => Number(i.value));
         value = saveValue(value);
-        recordSave(studio, before, value, saveValue, (a, b) => a.every((v, i) => v === b[i]));
+        recordSave(studio, label, before, value, saveValue, (a, b) => a.every((v, i) => v === b[i]));
         return onCancel();
     };
     const onCancel = () => {
@@ -69,6 +70,7 @@ export function editNumbers(
 
 export function editIndustryProducts(
     studio: Studio,
+    label: string,
     _type: string,
     labels: Quadruplet<string>,
     values: Quadruplet<number>,
@@ -93,11 +95,12 @@ export function editIndustryProducts(
         min: '0',
         step: '1',
     };
-    return editNumbers(studio, labels, values, display, saveValue, options);
+    return editNumbers(studio, label, labels, values, display, saveValue, options);
 }
 
 export function editQuaternion(
     studio: Studio,
+    label: string,
     value: Quaternion,
     saveValue: (value: Quaternion) => Quaternion,
 ) {
@@ -115,11 +118,12 @@ export function editQuaternion(
     };
     const labels = ['x', 'y', 'z', 'w'];
     const save = (t: number[]) => encode(saveValue(decode(t)));
-    return editNumbers(studio, labels, encode(value), display, save);
+    return editNumbers(studio, label, labels, encode(value), display, save);
 }
 
 export function editRotator(
     studio: Studio,
+    label: string,
     value: Rotator,
     saveValue: (value: Rotator) => Rotator,
 ) {
@@ -134,11 +138,12 @@ export function editRotator(
     };
     const labels = ['roll', 'yaw', 'pitch'];
     const save = (t: number[]) => encode(saveValue(decode(t)));
-    return editNumbers(studio, labels, encode(value), display, save);
+    return editNumbers(studio, label, labels, encode(value), display, save);
 }
 
 export function editVector(
     studio: Studio,
+    label: string,
     value: Vector,
     saveValue: (value: Vector) => Vector,
 ) {
@@ -157,5 +162,5 @@ export function editVector(
     };
     const labels = ['x', 'y', 'z'];
     const save = (t: number[]) => encode(saveValue(decode(t)));
-    return editNumbers(studio, labels, encode(value), display, save);
+    return editNumbers(studio, label, labels, encode(value), display, save);
 }

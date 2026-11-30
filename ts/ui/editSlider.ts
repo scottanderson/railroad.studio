@@ -4,6 +4,7 @@ import {Studio} from '../Studio';
 
 export function editSlider(
     studio: Studio,
+    label: string,
     value: number,
     options: InputTextOptions,
     saveValue: (value: number) => number,
@@ -30,7 +31,7 @@ export function editSlider(
         const before = value;
         value = Number(input.value);
         value = saveValue(value);
-        recordSave(studio, before, value, saveValue);
+        recordSave(studio, label, before, value, saveValue);
         return onCancel();
     };
     const onCancel = () => {
