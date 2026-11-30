@@ -1,8 +1,9 @@
 import {Industry, Railroad, Sandhouse, Spline, SplineTrack, Switch, Turntable, Watertower} from './Railroad';
 import {Vector, vectorSum} from './Vector';
+import {VectorSet, symmetricDifference} from './VectorSet';
 import {cubicBezier3, hermiteToBezier} from './util-bezier';
 import {Studio} from './Studio';
-import {VectorSet} from './VectorSet';
+import {UndoCommand} from './UndoHistory';
 import {asyncFilter} from './util-async';
 import {clamp} from './math';
 import {getIndustryName} from './industries';
@@ -23,14 +24,38 @@ export class TreeUtil {
     private trees?: Vector[];
     private treePromises: [Callback<Vector[]>, Callback<unknown>][] = [];
     private readonly onTreesChanged;
-    private readonly setMapModified;
+    private readonly patchTrees;
+    private readonly recordEdit;
     private readonly setTitle;
 
-    constructor(studio: Studio, onTreesChanged: OnTreesChangedCallback) {
+    /**
+     * @param {Studio} studio
+     * @param {OnTreesChangedCallback} onTreesChanged shows the result of a tree tool
+     * @param {Function} patchTrees redraws the given trees on the map, after undo or redo
+     */
+    constructor(studio: Studio, onTreesChanged: OnTreesChangedCallback, patchTrees: (trees: Vector[]) => void) {
         this.railroad = studio.railroad;
         this.onTreesChanged = onTreesChanged;
-        this.setMapModified = () => studio.setMapModified();
+        this.patchTrees = patchTrees;
+        this.recordEdit = (command: UndoCommand) => studio.recordEdit(command);
         this.setTitle = (title: string) => studio.setTitle(title);
+    }
+
+    /**
+     * Replace the cut trees, and record the change for undo.
+     * @param {string} label describes the change in the undo history
+     * @param {Vector[]} after the cut trees
+     */
+    private setCutTrees(label: string, after: Vector[]) {
+        const before = this.railroad.removedVegetationAssets;
+        const changed = symmetricDifference(before, after);
+        if (changed.length === 0) return;
+        this.railroad.removedVegetationAssets = after;
+        const set = (trees: Vector[]) => {
+            this.railroad.removedVegetationAssets = trees;
+            this.patchTrees(changed);
+        };
+        this.recordEdit({label, redo: () => set(after), undo: () => set(before)});
     }
 
     private fetchTrees() {
@@ -74,8 +99,9 @@ export class TreeUtil {
     async cutAll() {
         const trees = await this.allTrees();
         const before = this.railroad.removedVegetationAssets.length;
-        this.railroad.removedVegetationAssets = trees;
-        this.setMapModified();
+        const cutSet = new VectorSet(this.railroad.removedVegetationAssets);
+        const uncut = trees.filter((tree) => !cutSet.has(tree)).length;
+        this.setCutTrees(`Cut all ${uncut} remaining trees`, trees);
         return this.onTreesChanged(before, trees.length, trees);
     }
 
@@ -83,8 +109,7 @@ export class TreeUtil {
         const before = this.railroad.removedVegetationAssets.length;
         if (before === 0) return;
         const treesBefore = this.railroad.removedVegetationAssets;
-        this.railroad.removedVegetationAssets = [];
-        this.setMapModified();
+        this.setCutTrees(`Replanted all ${before} cut trees`, []);
         return this.onTreesChanged(before, 0, treesBefore);
     }
 
@@ -97,13 +122,13 @@ export class TreeUtil {
             this.setTitle(`${dryrun ? 'Surveying' : 'Cutting'} trees ${pct.toFixed(1)}%...`);
         };
         const allTrees = await this.allTrees();
-        const smartCut = await asyncFilter(allTrees, predicate, undefined, updateFunc, renderFunc);
+        const filtered = await asyncFilter(allTrees, predicate, undefined, updateFunc, renderFunc);
+        // Undo or redo may have changed the cut trees while filtering
+        const current = new VectorSet(this.railroad.removedVegetationAssets);
+        const smartCut = filtered.filter((tree) => !current.has(tree));
         const result = this.railroad.removedVegetationAssets.concat(smartCut);
         const after = result.length;
-        if (!dryrun) {
-            this.setMapModified();
-            this.railroad.removedVegetationAssets = result;
-        }
+        if (!dryrun) this.setCutTrees(`Smart cut ${smartCut.length} trees`, result);
         return this.onTreesChanged(before, after, smartCut, dryrun);
     }
 
@@ -113,19 +138,22 @@ export class TreeUtil {
             const pct = 100 * (1 - (r / t));
             this.setTitle(`Planting trees ${pct.toFixed(1)}%...`);
         };
+        const checked = this.railroad.removedVegetationAssets;
         const result = await asyncFilter(
-            this.railroad.removedVegetationAssets,
+            checked,
             (tree) => !this.treeFilter(tree),
             undefined,
             updateFunc,
         );
-        const after = result.length;
-        const resultSet = new VectorSet(result);
-        const modified = this.railroad.removedVegetationAssets.filter((v) => !resultSet.has(v));
-        if (!dryrun) {
-            this.setMapModified();
-            this.railroad.removedVegetationAssets = result;
-        }
+        // Undo or redo may have changed the cut trees while filtering. Only trees cut since then are checked again.
+        const keep = new VectorSet(result);
+        const checkedSet = new VectorSet(checked);
+        const modified = this.railroad.removedVegetationAssets.filter((v) =>
+            !keep.has(v) && (checkedSet.has(v) || this.treeFilter(v)));
+        const replant = new VectorSet(modified);
+        const remaining = this.railroad.removedVegetationAssets.filter((v) => !replant.has(v));
+        const after = remaining.length;
+        if (!dryrun) this.setCutTrees(`Smart replanted ${modified.length} trees`, remaining);
         return this.onTreesChanged(before, after, modified, dryrun);
     }
 
