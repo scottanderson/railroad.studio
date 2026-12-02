@@ -8,6 +8,7 @@ export function editDropdown(
     value: string,
     options: Record<string, string>,
     saveValue: (value: string) => unknown,
+    onInput?: (value: string) => void,
 ): Node {
     const select = document.createElement('select');
     select.classList.add('form-select');
@@ -18,7 +19,12 @@ export function editDropdown(
         select.appendChild(option);
     }
     const read = () => select.value;
-    const write = (value: string) => select.value = value;
+    const write = (value: string) => {
+        select.value = value;
+        onInput?.(value);
+    };
+    // Lets other values in the form follow this one
+    if (onInput) select.addEventListener('change', () => onInput(select.value));
     const save = (value: string) => {
         saveValue(value);
         return value;

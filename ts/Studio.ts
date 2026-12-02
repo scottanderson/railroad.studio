@@ -24,6 +24,7 @@ import {UndoCommand, UndoHistory} from './UndoHistory';
 import {cubicBezierMinRadius, hermiteToBezier} from './util-bezier';
 import {editDropdown, editIndustryName, editIndustryType, editTrackType} from './ui/editDropdown';
 import {editIndustryProducts, editQuaternion, editRotator, editVector} from './ui/editNumbers';
+import {editNumber, formatNumber, numberInput} from './ui/editNumber';
 import {editString, editText} from './ui/editString';
 import {gvasToBlob, railroadToGvas} from './exporter';
 import {EditForm} from './ui/EditForm';
@@ -40,7 +41,6 @@ import {catmullRomToHermite} from './util-catmullrom';
 import {clamp} from './math';
 import {createFilter} from './Filter';
 import {createPager} from './Pager';
-import {editNumber} from './ui/editNumber';
 import {editPermissions} from './ui/editPermissions';
 import {editSlider} from './ui/editSlider';
 import {handleError} from './index';
@@ -1583,10 +1583,13 @@ export class Studio {
                     const freightType = originalFreightType ?? '';
                     const setAmount = (amount: number) => frame.state.freightAmount = amount;
                     const limits: Partial<Record<CargoType, number>> = cargoLimits[frameType];
-                    const limit = isCargoType(freightType) ? limits[freightType] ?? 0 : 0;
-                    const max = String(limit);
-                    const options: InputTextOptions = {max, min: '0'};
-                    const form = editNumber(rowForm, 'Freight Amount', frame.state.freightAmount, options, setAmount);
+                    const limitOf = (type: GvasString) => String(isCargoType(type) ? limits[type] ?? 0 : 0);
+                    const limit = Number(limitOf(freightType));
+                    const amountInput = numberInput({max: String(limit), min: '0'});
+                    // The limit follows the saved freight type
+                    const format = (amount: number) => formatNumber(amount, limitOf(frame.state.freightType));
+                    const amount = frame.state.freightAmount;
+                    const form = rowForm.add('Freight Amount', amount, amountInput, setAmount, format);
                     if (isCargoType(freightType) &&
                         typeof limits[freightType] !== 'undefined' &&
                         frame.state.freightAmount > limit) {
@@ -1598,7 +1601,6 @@ export class Studio {
                     }
                     const allowedCargo = Object.keys(limits) as CargoType[];
                     const setFreightType = (type: GvasString) => {
-                        // TODO: Update freight amount limits
                         // Saving the original type, as undo does, puts back null or an empty string as it was
                         if (type === freightType) return frame.state.freightType = originalFreightType;
                         return frame.state.freightType = type === '' ? null : type;
@@ -1606,7 +1608,10 @@ export class Studio {
                     if (allowedCargo.includes(freightType)) {
                         const entries = allowedCargo.map((t) => [t, cargoTypes[t]] as [string, string]);
                         const typeOptions = Object.fromEntries(entries);
-                        const form = editDropdown(rowForm, 'Freight Type', freightType, typeOptions, setFreightType);
+                        // The amount's limit follows the type chosen in the form
+                        const onInput = (type: string) => amountInput.element.max = limitOf(type);
+                        const form = editDropdown(
+                            rowForm, 'Freight Type', freightType, typeOptions, setFreightType, onInput);
                         addStat('Freight Type', form);
                     } else {
                         const title = `Unexpected freight type ${freightType} for ${frameType}`;
