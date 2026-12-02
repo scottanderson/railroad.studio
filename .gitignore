@@ -1,5 +1,6 @@
 .tscache
 node_modules
+railroad.studio/[0-9]*.js
 railroad.studio/studio.js
 railroad.studio/studio.js.map
 railroad.studio/ts*.js

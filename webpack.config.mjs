@@ -28,6 +28,7 @@ export default {
         ],
     },
     output: {
+        chunkFilename: '[name].[contenthash].js',
         filename: '[name].js',
         path: path.resolve(__dirname, 'railroad.studio'),
     },
