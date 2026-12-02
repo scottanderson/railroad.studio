@@ -1356,58 +1356,60 @@ export class Studio {
         for (let idx = first; idx <= last; idx++) {
             const track = this.railroad.splineTracks[idx];
             const what = `Spline track ${idx}`;
+            const rowForm = new EditForm(this, what);
             tr = document.createElement('tr');
             tbody.appendChild(tr);
             // ID
             let td = document.createElement('td');
             td.textContent = String(idx);
+            td.appendChild(rowForm.controls());
             tr.appendChild(td);
             // Location
             td = document.createElement('td');
             const setTrackLocation = (location: Vector) => track.location = location;
-            td.replaceChildren(editVector(this, `${what}: Location`, track.location, setTrackLocation));
+            td.replaceChildren(editVector(rowForm, 'Location', track.location, setTrackLocation));
             tr.appendChild(td);
             // Start point
             td = document.createElement('td');
             const setTrackStartPoint = (startPoint: Vector) => track.startPoint = startPoint;
-            td.replaceChildren(editVector(this, `${what}: Start point`, track.startPoint, setTrackStartPoint));
+            td.replaceChildren(editVector(rowForm, 'Start point', track.startPoint, setTrackStartPoint));
             tr.appendChild(td);
             // End point
             td = document.createElement('td');
             const setTrackEndPoint = (endPoint: Vector) => track.endPoint = endPoint;
-            td.replaceChildren(editVector(this, `${what}: End point`, track.endPoint, setTrackEndPoint));
+            td.replaceChildren(editVector(rowForm, 'End point', track.endPoint, setTrackEndPoint));
             tr.appendChild(td);
             // Start tangent
             td = document.createElement('td');
             const setTrackStartTangent = (startTangent: Vector) => track.startTangent = startTangent;
-            td.replaceChildren(editVector(this, `${what}: Start tangent`, track.startTangent, setTrackStartTangent));
+            td.replaceChildren(editVector(rowForm, 'Start tangent', track.startTangent, setTrackStartTangent));
             tr.appendChild(td);
             // End tangent
             td = document.createElement('td');
             const setTrackEndTangent = (endTangent: Vector) => track.endTangent = endTangent;
-            td.replaceChildren(editVector(this, `${what}: End tangent`, track.endTangent, setTrackEndTangent));
+            td.replaceChildren(editVector(rowForm, 'End tangent', track.endTangent, setTrackEndTangent));
             tr.appendChild(td);
             // Paint style
             td = document.createElement('td');
             const setTrackPaintStyle = (paintStyle: number) => track.paintStyle = paintStyle;
             td.replaceChildren(editNumber(
-                this, `${what}: Paint style`, track.paintStyle, {min: '0'}, setTrackPaintStyle));
+                rowForm, 'Paint style', track.paintStyle, {min: '0'}, setTrackPaintStyle));
             tr.appendChild(td);
             // Rotation
             td = document.createElement('td');
             const setTrackRotation = (rotation: Rotator) => track.rotation = rotation;
-            td.replaceChildren(editRotator(this, `${what}: Rotation`, track.rotation, setTrackRotation));
+            td.replaceChildren(editRotator(rowForm, 'Rotation', track.rotation, setTrackRotation));
             tr.appendChild(td);
             // Switch state
             td = document.createElement('td');
             const setTrackSwitchState = (switchState: number) => track.switchState = switchState;
             td.replaceChildren(editNumber(
-                this, `${what}: Switch state`, track.switchState, {min: '0'}, setTrackSwitchState));
+                rowForm, 'Switch state', track.switchState, {min: '0'}, setTrackSwitchState));
             tr.appendChild(td);
             // Type
             td = document.createElement('td');
             const setTrackType = (type: SplineTrackType) => track.type = type;
-            td.replaceChildren(editTrackType(this, `${what}: Type`, track.type as SplineTrackType, setTrackType));
+            td.replaceChildren(editTrackType(rowForm, 'Type', track.type as SplineTrackType, setTrackType));
             tr.appendChild(td);
         }
     }
