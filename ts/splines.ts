@@ -171,9 +171,8 @@ export function splineLength(spline: Spline): number {
  * @return {Spline[]}
  */
 function removeOverlappedSegments(splines: Spline[]): Spline[] {
-    // Make a deep copy of segment visibility
-    const result: Spline[] = splines.slice();
-    result.forEach((s) => s.segmentsVisible = s.segmentsVisible.slice());
+    // Copy each spline, so undo can put back the splines in the save unchanged
+    const result: Spline[] = splines.map((s) => ({...s, segmentsVisible: s.segmentsVisible.slice()}));
     let numHidden = 0;
     const typesHidden: {[key: number]: number} = {};
     for (let ai = 0; ai < result.length - 1; ai++) {

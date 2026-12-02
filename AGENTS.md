@@ -67,8 +67,9 @@ so test changes by hand in the browser with a real save.
 - After changing `studio.railroad`, call `studio.recordEdit()` with a label for
   the History page and functions that undo and redo the change, or `studio.setMapModified()` if it can't be
   undone, which also clears the undo history. Either one updates the Download
-  button and leave-page warning. Pass `true` to `setMapModified()` if splines
-  changed.
+  button and leave-page warning. Pass `true` as the last argument to either one
+  if splines changed. Map tools patch the SVG instead of redrawing it, in both
+  directions; see `RailroadMap.edit()`.
 - Never commit save files.
 
 ## Git and pull requests

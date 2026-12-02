@@ -28,6 +28,7 @@ import {HasLocationRotation, localToWorld} from './HasLocationRotation';
 import {MergeLimits, normalizeAngle, splineHeading, vectorHeading} from './splines';
 import {Point, TreeUtil, radiusFilter} from './TreeUtil';
 import {SplineTrackType, switchExtraLegs} from './SplineTrackType';
+import {Studio, frameLabel} from './Studio';
 import {Vector, distance, distanceSquared, normalizeVector, scaleVector, vectorSum} from './Vector';
 import {calculateGrade, calculateSteepestGrade} from './Grade';
 import {catmullRomMinRadius, catmullRomToBezier} from './util-catmullrom';
@@ -37,7 +38,7 @@ import {degreesToRadians, radiansToDegrees} from './Rotator';
 import {getIndustryName, gizmoSvgPaths, industryNames, industrySvgPaths, isIndustryName} from './industries';
 import {parallelSpline, parallelSplineTrack} from './tool-parallel';
 import {textToString, unknownProperty} from './util';
-import {Studio} from './Studio';
+import {UndoCommand} from './UndoHistory';
 import {angleBetweenRotators} from './Quaternion';
 import {asyncForEach} from './util-async';
 import {flattenSpline} from './tool-flatten';
@@ -92,6 +93,51 @@ export type MapLayers = {
 
 type MapLayerVisibility = Record<keyof MapLayers, boolean>;
 
+// Where a detached map element goes back
+type Spot = {next: Node | null; node: Node; parent: Node};
+
+/**
+ * Take elements off the map, remembering where they were.
+ * @param {Element[]} elements
+ * @return {Spot[]} where to put them back with {@link reattach}
+ */
+function detach(elements: Element[]): Spot[] {
+    return elements.flatMap(({node}) => {
+        const parent = node.parentNode;
+        if (!parent) return [];
+        const spot = {next: node.nextSibling, node, parent};
+        parent.removeChild(node);
+        return [spot];
+    });
+}
+
+/**
+ * Put elements back where {@link detach} took them from.
+ * @param {Spot[]} spots
+ */
+function reattach(spots: Spot[]) {
+    // In reverse, so each element's next sibling is back before it
+    for (const {next, node, parent} of [...spots].reverse()) {
+        // Append if the sibling is gone, such as after a redraw from the console
+        parent.insertBefore(node, next?.parentNode === parent ? next : null);
+    }
+}
+
+/**
+ * A change to the save made by a map tool, and the map elements it swaps.
+ */
+type MapEdit<T> = {
+    affectsSplines?: boolean;
+    after: T;
+    before: T;
+    label: string;
+    /** The elements showing the old value, which are taken off the map */
+    removed?: Element[];
+    /** Draws the new value, after it is set */
+    render?: () => Element[];
+    set: (value: T) => void;
+};
+
 const DEFAULT_LAYER_VISIBILITY: MapLayerVisibility = {
     background: true,
     border: true,
@@ -136,6 +182,7 @@ export class RailroadMap {
     private toolMode: MapToolMode;
     private layers: MapLayers;
     private readonly layerVisibility = DEFAULT_LAYER_VISIBILITY;
+    private readonly recordEdit: (command: UndoCommand, affectsSplines: boolean) => void;
     private readonly setMapModified;
     private readonly setTitle: (title: string) => void;
     private brush?: Circle | undefined;
@@ -145,6 +192,7 @@ export class RailroadMap {
     private readonly inverted: boolean;
 
     constructor(studio: Studio, element: HTMLElement, inverted: boolean) {
+        this.recordEdit = (command, affectsSplines) => studio.recordEdit(command, affectsSplines);
         this.setMapModified = (affectsSplines = false) => studio.setMapModified(affectsSplines);
         this.setTitle = (title) => studio.setTitle(title);
         this.railroad = studio.railroad;
@@ -312,20 +360,55 @@ export class RailroadMap {
     }
 
     private renderLock = false;
-    async refreshSplines(): Promise<void> {
-        if (this.renderLock) new Error('Map is already rendering');
+
+    /**
+     * Whether the map is still being drawn. Undo and redo wait until it is done.
+     * @return {boolean}
+     */
+    isRendering(): boolean {
+        return this.renderLock;
+    }
+
+    /**
+     * Replace every spline and redraw the spline layers, and record the change for undo.
+     * @param {string} label describes the change in the undo history
+     * @param {Spline[]} splines
+     */
+    async replaceSplines(label: string, splines: Spline[]): Promise<void> {
+        if (this.renderLock) throw new Error('Map is already rendering');
         this.renderLock = true;
-        this.layers.bridges.node.replaceChildren();
-        this.layers.controlPoints.node.replaceChildren();
-        this.layers.grades.node.replaceChildren();
-        this.layers.groundworks.node.replaceChildren();
-        this.layers.groundworksHidden.node.replaceChildren();
-        this.layers.radius.node.replaceChildren();
-        this.layers.radiusSwitch.node.replaceChildren();
-        this.layers.tracks.node.replaceChildren();
-        this.layers.tracksHidden.node.replaceChildren();
+        const layers = [
+            this.layers.bridges,
+            this.layers.controlPoints,
+            this.layers.grades,
+            this.layers.groundworks,
+            this.layers.groundworksHidden,
+            this.layers.radius,
+            this.layers.radiusSwitch,
+            this.layers.tracks,
+            this.layers.tracksHidden,
+        ].map((layer) => layer.node);
+        const show = (children: ChildNode[][]) => layers.forEach((layer, i) => layer.replaceChildren(...children[i]));
+        const before = this.railroad.splines;
+        const oldChildren = layers.map((layer) => [...layer.childNodes]);
+        // Undo can't run until the new splines are drawn
+        let newChildren: ChildNode[][] = [];
+        this.railroad.splines = splines;
+        this.recordEdit({
+            label,
+            redo: () => {
+                this.railroad.splines = splines;
+                show(newChildren);
+            },
+            undo: () => {
+                this.railroad.splines = before;
+                show(oldChildren);
+            },
+        }, true);
+        show(layers.map(() => []));
         this.renderSwitches();
         await this.renderSplines();
+        newChildren = layers.map((layer) => [...layer.childNodes]);
         this.renderLock = false;
     }
 
@@ -1729,13 +1812,41 @@ export class RailroadMap {
         return elements;
     }
 
+    /**
+     * Make a change to the save and patch the map to match, and record it so undo and redo patch the map back.
+     * @param {MapEdit} edit
+     */
+    private edit<T>({affectsSplines = false, after, before, label, removed = [], render, set}: MapEdit<T>) {
+        set(after);
+        let oldSpots = detach(removed);
+        const added = render ? render() : [];
+        let newSpots: Spot[] = [];
+        this.recordEdit({
+            label,
+            redo: () => {
+                set(after);
+                oldSpots = detach(removed);
+                reattach(newSpots);
+            },
+            undo: () => {
+                set(before);
+                newSpots = detach(added);
+                reattach(oldSpots);
+            },
+        }, affectsSplines);
+    }
+
     private onClickFrame(frame: Frame, g: G) {
         if (this.renderLock) return;
         switch (this.toolMode) {
             case MapToolMode.delete:
-                this.railroad.frames = this.railroad.frames.filter((f) => f !== frame);
-                this.setMapModified(true);
-                g.remove();
+                this.edit({
+                    after: this.railroad.frames.filter((f) => f !== frame),
+                    before: this.railroad.frames,
+                    label: `Deleted ${frameLabel(frame).trim() || frame.type}`,
+                    removed: [g],
+                    set: (frames) => this.railroad.frames = frames,
+                });
                 break;
             case MapToolMode.rerail:
                 this.toolFrame = frame;
@@ -1768,16 +1879,26 @@ export class RailroadMap {
                 console.log(spline);
                 break;
             case MapToolMode.delete:
-                this.railroad.splines = this.railroad.splines.filter((s) => s !== spline);
-                this.setMapModified(true);
-                elements.forEach((element) => element.remove());
+                this.edit({
+                    affectsSplines: true,
+                    after: this.railroad.splines.filter((s) => s !== spline),
+                    before: this.railroad.splines,
+                    label: 'Deleted spline',
+                    removed: elements,
+                    set: (splines) => this.railroad.splines = splines,
+                });
                 break;
             case MapToolMode.flatten_spline:
-                spline.controlPoints = flattenSpline(spline);
-                this.setMapModified(true);
-                // Re-render just this spline
-                elements.forEach((element) => element.remove());
-                this.renderSpline(spline);
+                this.edit({
+                    affectsSplines: true,
+                    after: flattenSpline(spline),
+                    before: spline.controlPoints,
+                    label: 'Flattened spline',
+                    removed: elements,
+                    // Re-render just this spline
+                    render: () => this.renderSpline(spline),
+                    set: (controlPoints) => spline.controlPoints = controlPoints,
+                });
                 break;
             case MapToolMode.parallel: {
                 const offset = 3_83; // Length of a diamond
@@ -1796,12 +1917,28 @@ export class RailroadMap {
                 const parallel = parallelSpline(spline, offset).filter(keepSpline);
                 if (parallel.length === 0) return;
                 console.log(...parallel);
-                this.railroad.splines.push(...parallel);
-                this.setMapModified(true);
-                parallel.forEach(this.renderSpline, this);
+                this.edit({
+                    affectsSplines: true,
+                    after: [...this.railroad.splines, ...parallel],
+                    before: this.railroad.splines,
+                    label: 'Parallel spline',
+                    render: () => parallel.flatMap((s) => this.renderSpline(s)),
+                    set: (splines) => this.railroad.splines = splines,
+                });
                 break;
             }
         }
+    }
+
+    /**
+     * The frame selected for rerail or duplicate, if it is still in the save. Undo can remove it.
+     * @return {Frame | undefined}
+     */
+    private selectedFrame(): Frame | undefined {
+        if (this.toolFrame && this.railroad.frames.includes(this.toolFrame)) return this.toolFrame;
+        this.toolFrame = undefined;
+        this.toolFrameGroup = undefined;
+        return undefined;
     }
 
     private onClickSplineTrack(spline: SplineTrack, elements: Element[], e: PointerEvent) {
@@ -1820,9 +1957,14 @@ export class RailroadMap {
                 }
                 break;
             case MapToolMode.delete:
-                this.railroad.splineTracks = this.railroad.splineTracks.filter((s) => s !== spline);
-                this.setMapModified(true);
-                elements.forEach((element) => element.remove());
+                this.edit({
+                    affectsSplines: true,
+                    after: this.railroad.splineTracks.filter((s) => s !== spline),
+                    before: this.railroad.splineTracks,
+                    label: `Deleted ${spline.type ?? 'spline track'}`,
+                    removed: elements,
+                    set: (splineTracks) => this.railroad.splineTracks = splineTracks,
+                });
                 break;
             case MapToolMode.circularize:
             {
@@ -1852,11 +1994,18 @@ export class RailroadMap {
                     return;
                 }
                 this.setTitle(`Radius before: ${beforeFmt}, radius after: ${afterFmt}`);
-                spline.startTangent = curve.startTangent;
-                spline.endTangent = curve.endTangent;
-                this.setMapModified(true);
-                elements.forEach((element) => element.remove());
-                this.renderSplineTrack(spline);
+                this.edit({
+                    affectsSplines: true,
+                    after: {endTangent: curve.endTangent, startTangent: curve.startTangent},
+                    before: {endTangent: spline.endTangent, startTangent: spline.startTangent},
+                    label: `Circularized ${spline.type}`,
+                    removed: elements,
+                    render: () => this.renderSplineTrack(spline) ?? [],
+                    set: ({endTangent, startTangent}) => {
+                        spline.startTangent = startTangent;
+                        spline.endTangent = endTangent;
+                    },
+                });
                 break;
             }
             case MapToolMode.parallel: {
@@ -1876,39 +2025,57 @@ export class RailroadMap {
                 const parallel = parallelSplineTrack(spline, offset).filter(keepSpline);
                 if (parallel.length === 0) return;
                 console.log(...parallel);
-                this.railroad.splineTracks.push(...parallel);
-                this.setMapModified(true);
-                parallel.forEach(this.renderSplineTrack, this);
+                this.edit({
+                    affectsSplines: true,
+                    after: [...this.railroad.splineTracks, ...parallel],
+                    before: this.railroad.splineTracks,
+                    label: `Parallel ${spline.type ?? 'spline track'}`,
+                    render: () => parallel.flatMap((s) => this.renderSplineTrack(s) ?? []),
+                    set: (splineTracks) => this.railroad.splineTracks = splineTracks,
+                });
                 break;
             }
-            case MapToolMode.rerail:
-                if (this.toolFrame) {
-                    // Find the selected location along the spline
-                    const {location, rotation} = this.rerailLocation(e, spline, this.toolFrame);
-                    // Move the frame to the new location
-                    this.toolFrame.location = location;
-                    this.toolFrame.rotation = rotation;
-                    this.setMapModified(true);
-                    // Move the frame group on the map
-                    if (this.toolFrameGroup) {
-                        this.toolFrameGroup
-                            .attr('transform', makeTransform(location.x, location.y, rotation.yaw));
-                    }
+            case MapToolMode.rerail: {
+                const frame = this.selectedFrame();
+                if (frame) {
+                    const g = this.toolFrameGroup;
+                    this.edit({
+                        // Find the selected location along the spline
+                        after: this.rerailLocation(e, spline, frame),
+                        before: {location: frame.location, rotation: frame.rotation},
+                        label: `Rerailed ${frameLabel(frame).trim() || frame.type}`,
+                        set: ({location, rotation}) => {
+                            // Move the frame, and its group on the map
+                            frame.location = location;
+                            frame.rotation = rotation;
+                            g?.attr('transform', makeTransform(location.x, location.y, rotation.yaw));
+                        },
+                    });
                 }
                 break;
-            case MapToolMode.duplicate:
-                if (this.toolFrame) {
+            }
+            case MapToolMode.duplicate: {
+                const source = this.selectedFrame();
+                if (source) {
                     // Find the selected location along the spline
-                    const {location, rotation} = this.rerailLocation(e, spline, this.toolFrame);
-                    const {name, number, type, state} = this.toolFrame;
+                    const {location, rotation} = this.rerailLocation(e, spline, source);
+                    const {name, number, type, state} = source;
                     // Copy the frame to the new location
                     const frame: Frame = {location, name, number, rotation, state, type};
-                    this.railroad.frames.push(frame);
-                    this.setMapModified(true);
-                    // Update the map
-                    this.renderFrame(frame);
+                    this.edit({
+                        after: [...this.railroad.frames, frame],
+                        before: this.railroad.frames,
+                        label: `Duplicated ${frameLabel(frame).trim() || frame.type}`,
+                        // Update the map
+                        render: () => {
+                            const g = this.renderFrame(frame);
+                            return g ? [g] : [];
+                        },
+                        set: (frames) => this.railroad.frames = frames,
+                    });
                 }
                 break;
+            }
         }
     }
 
@@ -1916,9 +2083,13 @@ export class RailroadMap {
         if (this.renderLock) return;
         switch (this.toolMode) {
             case MapToolMode.delete:
-                this.railroad.switches = this.railroad.switches.filter((s) => s !== sw);
-                this.setMapModified();
-                elements.forEach((element) => element.remove());
+                this.edit({
+                    after: this.railroad.switches.filter((s) => s !== sw),
+                    before: this.railroad.switches,
+                    label: 'Deleted switch',
+                    removed: elements,
+                    set: (switches) => this.railroad.switches = switches,
+                });
                 break;
         }
     }
@@ -1927,9 +2098,13 @@ export class RailroadMap {
         if (this.renderLock) return;
         switch (this.toolMode) {
             case MapToolMode.delete:
-                this.railroad.turntables = this.railroad.turntables.filter((t) => t !== turntable);
-                this.setMapModified();
-                elements.forEach((element) => element.remove());
+                this.edit({
+                    after: this.railroad.turntables.filter((t) => t !== turntable),
+                    before: this.railroad.turntables,
+                    label: 'Deleted turntable',
+                    removed: elements,
+                    set: (turntables) => this.railroad.turntables = turntables,
+                });
                 break;
         }
     }
