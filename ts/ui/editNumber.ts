@@ -1,9 +1,8 @@
-import {EditForm, addField} from './EditForm';
+import {EditForm} from './EditForm';
 import {InputTextOptions} from './InputTextOptions';
-import {Studio} from '../Studio';
 
 export function editNumber(
-    target: EditForm | Studio,
+    editForm: EditForm,
     label: string,
     value: number,
     options: InputTextOptions,
@@ -23,5 +22,5 @@ export function editNumber(
     input.pattern = '[0-9]+';
     const read = () => Number(input.value);
     const write = (value: number) => input.value = String(value);
-    return addField(target, label, value, {element: input, read, write}, saveValue, formatValue);
+    return editForm.add(label, value, {element: input, read, write}, saveValue, formatValue);
 }

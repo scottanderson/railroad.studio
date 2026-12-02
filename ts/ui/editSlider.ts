@@ -1,9 +1,8 @@
-import {EditForm, addField} from './EditForm';
+import {EditForm} from './EditForm';
 import {InputTextOptions} from './InputTextOptions';
-import {Studio} from '../Studio';
 
 export function editSlider(
-    target: EditForm | Studio,
+    editForm: EditForm,
     label: string,
     value: number,
     options: InputTextOptions,
@@ -28,5 +27,5 @@ export function editSlider(
     const form = document.createElement('form');
     form.classList.add('form-group', 'w-100');
     form.replaceChildren(preview, input);
-    return addField(target, label, value, {element: form, read, write}, saveValue, formatValue);
+    return editForm.add(label, value, {element: form, read, write}, saveValue, formatValue);
 }

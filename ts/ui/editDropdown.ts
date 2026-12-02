@@ -1,10 +1,9 @@
-import {EditForm, addField} from './EditForm';
 import {IndustryName, IndustryType, industryNames, isIndustryName, legacyIndustryNames} from '../industries';
+import {EditForm} from './EditForm';
 import {SplineTrackType} from '../SplineTrackType';
-import {Studio} from '../Studio';
 
 export function editDropdown(
-    target: EditForm | Studio,
+    editForm: EditForm,
     label: string,
     value: string,
     options: Record<string, string>,
@@ -25,21 +24,21 @@ export function editDropdown(
         return value;
     };
     const formatValue = (value: string) => options[value] || 'Unknown';
-    return addField(target, label, value, {element: select, read, write}, save, formatValue);
+    return editForm.add(label, value, {element: select, read, write}, save, formatValue);
 }
 
 export function editIndustryName(
-    target: EditForm | Studio,
+    editForm: EditForm,
     label: string,
     name: IndustryName,
     saveValue: (value: IndustryName) => void,
 ): Node {
     const save = (value: string) => saveValue(value as IndustryName);
-    return editDropdown(target, label, name, industryNames, save);
+    return editDropdown(editForm, label, name, industryNames, save);
 }
 
 export function editIndustryType(
-    target: EditForm | Studio,
+    editForm: EditForm,
     label: string,
     type: IndustryType,
     saveValue: (value: IndustryType) => void,
@@ -51,11 +50,11 @@ export function editIndustryType(
         options[type] = isIndustryName(name) ? industryNames[name] : name;
     }
     const save = (value: string) => saveValue(Number(value));
-    return editDropdown(target, label, String(type), options, save);
+    return editDropdown(editForm, label, String(type), options, save);
 }
 
 export function editTrackType(
-    target: EditForm | Studio,
+    editForm: EditForm,
     label: string,
     type: SplineTrackType,
     saveValue: (value: SplineTrackType) => unknown,
@@ -64,5 +63,5 @@ export function editTrackType(
         Object.values(SplineTrackType)
             .map((v) => [v, v]));
     const save = (value: string) => saveValue(value as SplineTrackType);
-    return editDropdown(target, label, type, options, save);
+    return editDropdown(editForm, label, type, options, save);
 }

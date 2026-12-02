@@ -1,10 +1,9 @@
-import {EditForm, addField} from './EditForm';
 import {GvasString, GvasText, gvasToString} from '../Gvas';
 import {stringToText, textToString} from '../util';
-import {Studio} from '../Studio';
+import {EditForm} from './EditForm';
 
 export function editString(
-    target: EditForm | Studio,
+    editForm: EditForm,
     label: string,
     value: GvasString,
     saveValue: (value: GvasString) => void,
@@ -37,16 +36,16 @@ export function editString(
     // Layout
     const form = document.createElement('form');
     form.replaceChildren(checkbox, input);
-    return addField(target, label, value, {element: form, read, write}, save, gvasToString);
+    return editForm.add(label, value, {element: form, read, write}, save, gvasToString);
 }
 
 export function editText(
-    target: EditForm | Studio,
+    editForm: EditForm,
     label: string,
     value: GvasText,
     saveValue: (value: GvasText) => void,
 ) {
     // Saving the original string, as undo does, puts back the original text rather than a copy built from the string
     const original = textToString(value);
-    return editString(target, label, original, (s) => saveValue(s === original ? value : stringToText(s)));
+    return editString(editForm, label, original, (s) => saveValue(s === original ? value : stringToText(s)));
 }

@@ -1,9 +1,8 @@
-import {EditForm, addField} from './EditForm';
 import {Permission, permissionEqual, permissionLabels, permissionToString} from '../Permission';
-import {Studio} from '../Studio';
+import {EditForm} from './EditForm';
 
 export function editPermissions(
-    target: EditForm | Studio,
+    editForm: EditForm,
     label: string,
     value: Permission | undefined,
     saveValue: (value: Permission | undefined) => Permission | undefined,
@@ -35,5 +34,5 @@ export function editPermissions(
     form.classList.add('form-group', 'w-100');
     form.replaceChildren(vstack);
     const element = {element: form, read, write};
-    return addField(target, label, value, element, saveValue, permissionToString, permissionEqual);
+    return editForm.add(label, value, element, saveValue, permissionToString, permissionEqual);
 }

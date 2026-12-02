@@ -42,7 +42,6 @@ export class EditForm {
     private readonly btnSave: HTMLButtonElement;
     private readonly controlsDiv: HTMLDivElement;
     private readonly fields: Field[] = [];
-    private readonly inline: boolean;
     private isOpen = false;
     private readonly studio: Studio;
     private readonly what: string;
@@ -50,12 +49,10 @@ export class EditForm {
     /**
      * @param {Studio} studio
      * @param {string} what names the object in the undo history, such as "Betsy #12"
-     * @param {boolean} inline puts the Save and Cancel buttons next to the inputs, for a form with one value
      */
-    constructor(studio: Studio, what: string, inline = false) {
+    constructor(studio: Studio, what: string) {
         this.studio = studio;
         this.what = what;
-        this.inline = inline;
         this.btnEdit = document.createElement('button');
         this.btnEdit.classList.add('btn', 'btn-secondary');
         this.btnEdit.title = 'Edit';
@@ -108,12 +105,6 @@ export class EditForm {
         const pre = document.createElement('pre');
         pre.classList.add('m-0');
         pre.textContent = format(saved);
-        let container: HTMLElement = input.element;
-        if (this.inline) {
-            container = document.createElement('div');
-            container.classList.add('hstack', 'gap-2');
-            container.replaceChildren(input.element, this.controlsDiv);
-        }
         input.element.addEventListener('keydown', (event: KeyboardEvent) => {
             if (event.key === 'Enter') {
                 event.preventDefault();
@@ -125,17 +116,17 @@ export class EditForm {
         });
         const field: Field = {
             changed: () => !same(input.read(), shown),
-            close: () => container.replaceWith(pre),
+            close: () => input.element.replaceWith(pre),
             focus: () => {
                 const target = input.element.matches('input, select') ?
                     input.element :
                     input.element.querySelector('input, select');
                 if (target instanceof HTMLElement) target.focus();
             },
-            isConnected: () => pre.isConnected || container.isConnected,
+            isConnected: () => pre.isConnected || input.element.isConnected,
             open: () => {
                 field.reset();
-                pre.replaceWith(container);
+                pre.replaceWith(input.element);
             },
             reset: () => {
                 input.write(saved);
@@ -187,9 +178,8 @@ export class EditForm {
         const changes = this.fields.flatMap((f) => f.save() ?? []);
         this.close();
         if (changes.length === 0) return;
-        const names = changes.map((c) => c.name).filter(Boolean);
         this.studio.recordEdit({
-            label: names.length > 0 ? `${this.what}: ${names.join(', ')}` : this.what,
+            label: `${this.what}: ${changes.map((c) => c.name).join(', ')}`,
             redo: () => changes.forEach((c) => c.redo()),
             undo: () => [...changes].reverse().forEach((c) => c.undo()),
         });
@@ -205,34 +195,10 @@ export class EditForm {
     }
 
     private updateControls() {
-        if (this.isOpen || this.inline) {
+        if (this.isOpen) {
             this.controlsDiv.replaceChildren(this.btnSave, this.btnCancel);
         } else {
             this.controlsDiv.replaceChildren(this.btnEdit);
         }
     }
-}
-
-/**
- * Add a value to a form, or edit it by itself with its own Save and Cancel buttons.
- * @param {EditForm | Studio} target the form, or the studio to edit the value by itself
- * @param {string} label names the value in the form, or the whole edit if it is by itself
- * @param {T} value
- * @param {Input<T>} input
- * @param {Function} saveValue saves a value, and returns the value as saved
- * @param {Function} format shows a value as text
- * @param {Function} same whether two values are equal
- * @return {Node} the value as text, to put in the page
- */
-export function addField<T>(
-    target: EditForm | Studio,
-    label: string,
-    value: T,
-    input: Input<T>,
-    saveValue: (value: T) => T,
-    format: (value: T) => string,
-    same?: (a: T, b: T) => boolean,
-): Node {
-    if (target instanceof EditForm) return target.add(label, value, input, saveValue, format, same);
-    return new EditForm(target, label, true).add('', value, input, saveValue, format, same);
 }
