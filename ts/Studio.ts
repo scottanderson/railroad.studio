@@ -1894,11 +1894,13 @@ export class Studio {
         table.appendChild(tbody);
         for (const player of this.railroad.players) {
             const what = `Player ${player.name}`;
+            const rowForm = new EditForm(this, what);
             tr = document.createElement('tr');
             tbody.appendChild(tr);
             // ID
             let td = document.createElement('td');
             td.textContent = String(player.id);
+            td.appendChild(rowForm.controls());
             tr.appendChild(td);
             // Name
             td = document.createElement('td');
@@ -1907,17 +1909,17 @@ export class Studio {
             // Money
             td = document.createElement('td');
             td.appendChild(editNumber(
-                this, `${what}: Money`, player.money, {min: '0'}, (money) => player.money = money));
+                rowForm, 'Money', player.money, {min: '0'}, (money) => player.money = money));
             tr.appendChild(td);
             // XP
             td = document.createElement('td');
-            td.appendChild(editNumber(this, `${what}: XP`, player.xp, {min: '0'}, (xp) => player.xp = xp));
+            td.appendChild(editNumber(rowForm, 'XP', player.xp, {min: '0'}, (xp) => player.xp = xp));
             tr.appendChild(td);
             // Location
             td = document.createElement('td');
             if (player.location) {
                 const setPlayerLocation = (location: Vector): Vector => player.location = location;
-                td.appendChild(editVector(this, `${what}: Location`, player.location, setPlayerLocation));
+                td.appendChild(editVector(rowForm, 'Location', player.location, setPlayerLocation));
             }
             tr.appendChild(td);
             // Rotation
@@ -1927,7 +1929,7 @@ export class Studio {
                     const setPlayerRotation = (r: number) => player.rotation = r;
                     const options: InputTextOptions = {max: '180', min: '-180'};
                     td.replaceChildren(editNumber(
-                        this, `${what}: Rotation`, player.rotation, options, setPlayerRotation));
+                        rowForm, 'Rotation', player.rotation, options, setPlayerRotation));
                 }
                 tr.appendChild(td);
             }
@@ -1935,7 +1937,7 @@ export class Studio {
             if (hasPermissions) {
                 td = document.createElement('td');
                 const setPlayerPermissions = (p: Permission | undefined) => player.permissions = p;
-                td.appendChild(editPermissions(this, `${what}: Permissions`, player.permissions, setPlayerPermissions));
+                td.appendChild(editPermissions(rowForm, 'Permissions', player.permissions, setPlayerPermissions));
                 tr.appendChild(td);
             }
         }
