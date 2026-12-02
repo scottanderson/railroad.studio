@@ -1,10 +1,10 @@
+import {EditForm, addField} from './EditForm';
 import {IndustryName, IndustryType, industryNames, isIndustryName, legacyIndustryNames} from '../industries';
-import {recordSave, saveContext} from './saveContext';
 import {SplineTrackType} from '../SplineTrackType';
 import {Studio} from '../Studio';
 
 export function editDropdown(
-    studio: Studio,
+    target: EditForm | Studio,
     label: string,
     value: string,
     options: Record<string, string>,
@@ -18,49 +18,28 @@ export function editDropdown(
         option.textContent = text;
         select.appendChild(option);
     }
-    select.value = String(value);
-    select.addEventListener('keydown', (event: KeyboardEvent) => {
-        if (event.key === 'Enter') {
-            event.preventDefault();
-            save();
-        } else if (event.key === 'Escape') {
-            event.preventDefault();
-            cancel();
-        }
-    });
-    const onSave = () => {
-        const before = value;
-        value = select.value;
+    const read = () => select.value;
+    const write = (value: string) => select.value = value;
+    const save = (value: string) => {
         saveValue(value);
-        recordSave(studio, label, before, value, saveValue);
-        return onCancel();
+        return value;
     };
-    const onCancel = () => {
-        if (select.value !== value) {
-            // Restore the original value
-            select.value = value;
-            return true;
-        }
-        // Close the edit control
-        return false;
-    };
-    const formatValue = () => (options[value] || 'Unknown');
-    const [pre, save, cancel] = saveContext(select, onSave, onCancel, formatValue);
-    return pre;
+    const formatValue = (value: string) => options[value] || 'Unknown';
+    return addField(target, label, value, {element: select, read, write}, save, formatValue);
 }
 
 export function editIndustryName(
-    studio: Studio,
+    target: EditForm | Studio,
     label: string,
     name: IndustryName,
     saveValue: (value: IndustryName) => void,
 ): Node {
     const save = (value: string) => saveValue(value as IndustryName);
-    return editDropdown(studio, label, name, industryNames, save);
+    return editDropdown(target, label, name, industryNames, save);
 }
 
 export function editIndustryType(
-    studio: Studio,
+    target: EditForm | Studio,
     label: string,
     type: IndustryType,
     saveValue: (value: IndustryType) => void,
@@ -72,11 +51,11 @@ export function editIndustryType(
         options[type] = isIndustryName(name) ? industryNames[name] : name;
     }
     const save = (value: string) => saveValue(Number(value));
-    return editDropdown(studio, label, String(type), options, save);
+    return editDropdown(target, label, String(type), options, save);
 }
 
 export function editTrackType(
-    studio: Studio,
+    target: EditForm | Studio,
     label: string,
     type: SplineTrackType,
     saveValue: (value: SplineTrackType) => unknown,
@@ -85,5 +64,5 @@ export function editTrackType(
         Object.values(SplineTrackType)
             .map((v) => [v, v]));
     const save = (value: string) => saveValue(value as SplineTrackType);
-    return editDropdown(studio, label, type, options, save);
+    return editDropdown(target, label, type, options, save);
 }

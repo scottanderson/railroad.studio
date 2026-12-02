@@ -26,6 +26,7 @@ import {editDropdown, editIndustryName, editIndustryType, editTrackType} from '.
 import {editIndustryProducts, editQuaternion, editRotator, editVector} from './ui/editNumbers';
 import {editString, editText} from './ui/editString';
 import {gvasToBlob, railroadToGvas} from './exporter';
+import {EditForm} from './ui/EditForm';
 import {InputTextOptions} from './ui/InputTextOptions';
 import {Permission} from './Permission';
 import {Quaternion} from './Quaternion';
@@ -1442,17 +1443,19 @@ export class Studio {
                 td.textContent = frame.type;
                 td.classList.add('table-warning');
             }
-            const what = frameLabel(frame).trim() || frame.type;
+            const what = frameLabel(frame).trim() || String(frame.type);
+            const rowForm = new EditForm(this, what);
+            td.appendChild(rowForm.controls());
             tr.appendChild(td);
             // Name
             td = document.createElement('td');
             const setFrameName = (name: GvasText) => frame.name = name;
-            td.appendChild(editText(this, `${what}: Name`, frame.name, setFrameName));
+            td.appendChild(editText(rowForm, 'Name', frame.name, setFrameName));
             tr.appendChild(td);
             // Number
             td = document.createElement('td');
             const setFrameNumber = (frameNo: GvasText) => frame.number = frameNo;
-            td.appendChild(editText(this, `${what}: Number`, frame.number, setFrameNumber));
+            td.appendChild(editText(rowForm, 'Number', frame.number, setFrameNumber));
             tr.appendChild(td);
             // State table
             td = document.createElement('td');
@@ -1480,10 +1483,10 @@ export class Studio {
             };
             // Location
             const setFrameLocation = (location: Vector) => frame.location = location;
-            addStat('Location', editVector(this, `${what}: Location`, frame.location, setFrameLocation));
+            addStat('Location', editVector(rowForm, 'Location', frame.location, setFrameLocation));
             // Rotation
             const setFrameRotation = (rotation: Rotator) => frame.rotation = rotation;
-            addStat('Rotation', editRotator(this, `${what}: Rotation`, frame.rotation, setFrameRotation));
+            addStat('Rotation', editRotator(rowForm, 'Rotation', frame.rotation, setFrameRotation));
             // Frame state
             if (frameType !== null) {
                 const frameDef = frameDefinitions[frameType];
@@ -1533,16 +1536,16 @@ export class Studio {
                         }
                         return result;
                     };
-                    const label = `${what}: ${meta.name}`;
+                    const label = meta.name;
                     let form: Node;
                     if (!('type' in meta && meta.type)) {
-                        form = editNumber(this, label, value, options, saveValue, formatValue);
+                        form = editNumber(rowForm, label, value, options, saveValue, formatValue);
                     } else if (meta.type === 'slider') {
-                        form = editSlider(this, label, value, options, saveValue, formatValue);
+                        form = editSlider(rowForm, label, value, options, saveValue, formatValue);
                     } else {
                         const saveString = (value: string) => saveValue(Number(value));
                         const optionDict = Object.fromEntries(Object.entries(meta.type));
-                        form = editDropdown(this, label, String(value), optionDict, saveString);
+                        form = editDropdown(rowForm, label, String(value), optionDict, saveString);
                     }
                     addStat(meta.name, form, tooltip, c);
                 };
@@ -1581,8 +1584,7 @@ export class Studio {
                     const limit = isCargoType(freightType) ? limits[freightType] ?? 0 : 0;
                     const max = String(limit);
                     const options: InputTextOptions = {max, min: '0'};
-                    const form = editNumber(
-                        this, `${what}: Freight Amount`, frame.state.freightAmount, options, setAmount);
+                    const form = editNumber(rowForm, 'Freight Amount', frame.state.freightAmount, options, setAmount);
                     if (isCargoType(freightType) &&
                         typeof limits[freightType] !== 'undefined' &&
                         frame.state.freightAmount > limit) {
@@ -1602,13 +1604,12 @@ export class Studio {
                     if (allowedCargo.includes(freightType)) {
                         const entries = allowedCargo.map((t) => [t, cargoTypes[t]] as [string, string]);
                         const typeOptions = Object.fromEntries(entries);
-                        const form = editDropdown(
-                            this, `${what}: Freight Type`, freightType, typeOptions, setFreightType);
+                        const form = editDropdown(rowForm, 'Freight Type', freightType, typeOptions, setFreightType);
                         addStat('Freight Type', form);
                     } else {
                         const title = `Unexpected freight type ${freightType} for ${frameType}`;
                         const c = 'table-warning';
-                        const form = editString(this, `${what}: Freight Type`, freightType, setFreightType);
+                        const form = editString(rowForm, 'Freight Type', freightType, setFreightType);
                         addStat('Freight Type', form, title, c);
                     }
                 }
