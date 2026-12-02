@@ -26,9 +26,10 @@ unless it has changes that can't be undone, such as changes made from the
 console. The History page lists every edit; click one to undo or redo back to
 it.
 
-To edit a frame or player, click one of its values or its pencil button. Every
-value in the row opens for editing, and Save saves them as one edit. Press Enter
-to save. Press Escape to put back the saved values, and again to close the form.
+To edit a frame, industry or player, click one of its values or its pencil
+button. Every value in the row opens for editing, and Save saves them as one
+edit. Press Enter to save. Press Escape to put back the saved values, and again
+to close the form.
 
 Most of the data in a .sav file can be modified through the studio interface by
 using the tabs at the top of the page.

@@ -1807,26 +1807,28 @@ export class Studio {
         for (const industry of this.railroad.industries) {
             const knownName = getIndustryName(industry);
             const what = knownName ? industryNames[knownName] : `Industry ${industry.type}`;
+            const rowForm = new EditForm(this, what);
             tr = document.createElement('tr');
             tbody.appendChild(tr);
             // Industry type
             let td = document.createElement('td');
             if (typeof industry.type === 'number') {
                 const setIndustryType = (type: IndustryType) => industry.type = type;
-                td.replaceChildren(editIndustryType(this, `${what}: Type`, industry.type, setIndustryType));
+                td.replaceChildren(editIndustryType(rowForm, 'Type', industry.type, setIndustryType));
             } else {
                 const industryName = getIndustryName(industry);
                 if (industryName !== null) {
                     // Saving the original name, as undo does, puts back the original type, which may be a legacy name
                     const type = industry.type;
                     const setIndustryName = (name: IndustryName) => industry.type = name === industryName ? type : name;
-                    td.replaceChildren(editIndustryName(this, `${what}: Type`, industryName, setIndustryName));
+                    td.replaceChildren(editIndustryName(rowForm, 'Type', industryName, setIndustryName));
                 } else {
                     const setIndustryName = (name: GvasString) => industry.type = name;
-                    td.replaceChildren(editString(this, `${what}: Type`, industry.type, setIndustryName));
+                    td.replaceChildren(editString(rowForm, 'Type', industry.type, setIndustryName));
                     td.classList.add('table-warning');
                 }
             }
+            td.appendChild(rowForm.controls());
             tr.appendChild(td);
             // Inputs
             td = document.createElement('td');
@@ -1840,7 +1842,7 @@ export class Studio {
             ];
             const inputLabels = industryName ? industryInputLabels[industryName] ?? defaultLabelsI : defaultLabelsI;
             td.appendChild(editIndustryProducts(
-                this, `${what}: Inputs`, 'Input', inputLabels, industry.inputs, setIndustryInputs));
+                rowForm, 'Inputs', 'Input', inputLabels, industry.inputs, setIndustryInputs));
             if (inputLabels === defaultLabelsI && !industry.inputs.every((v) => v === 0)) {
                 td.classList.add('table-warning');
             }
@@ -1856,7 +1858,7 @@ export class Studio {
             ];
             const outputLabels = industryName ? industryOutputLabels[industryName] ?? defaultLabelsO : defaultLabelsO;
             td.appendChild(editIndustryProducts(
-                this, `${what}: Outputs`, 'Output', outputLabels, industry.outputs, setIndustryOutputs));
+                rowForm, 'Outputs', 'Output', outputLabels, industry.outputs, setIndustryOutputs));
             if (outputLabels === defaultLabelsO && !industry.outputs.every((v) => v === 0)) {
                 td.classList.add('table-warning');
             }
@@ -1864,12 +1866,12 @@ export class Studio {
             // Location
             td = document.createElement('td');
             const setIndustryLocation = (location: Vector) => industry.location = location;
-            td.replaceChildren(editVector(this, `${what}: Location`, industry.location, setIndustryLocation));
+            td.replaceChildren(editVector(rowForm, 'Location', industry.location, setIndustryLocation));
             tr.appendChild(td);
             // Rotation
             td = document.createElement('td');
             const setIndustryRotation = (rotation: Rotator) => industry.rotation = rotation;
-            td.replaceChildren(editRotator(this, `${what}: Rotation`, industry.rotation, setIndustryRotation));
+            td.replaceChildren(editRotator(rowForm, 'Rotation', industry.rotation, setIndustryRotation));
             tr.appendChild(td);
         }
     }
