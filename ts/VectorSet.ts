@@ -28,6 +28,18 @@ export class VectorSet {
     }
 }
 
+/**
+ * Find the vectors in one array but not the other.
+ * @param {Vector[]} a
+ * @param {Vector[]} b
+ * @return {Vector[]} the vectors only in a, then the vectors only in b
+ */
+export function symmetricDifference(a: Vector[], b: Vector[]): Vector[] {
+    const setA = new VectorSet(a);
+    const setB = new VectorSet(b);
+    return [...a.filter((v) => !setB.has(v)), ...b.filter((v) => !setA.has(v))];
+}
+
 function vectorToString(v: Vector): string {
     const getHex = (i: number) => i.toString(16).padStart(2, '0');
     const float = new Float32Array([v.x, v.y, v.z]);

@@ -812,18 +812,24 @@ export class Studio {
         grpVegetation.setAttribute('aria-labelledby', btnVegetation.id);
         grpVegetation.classList.add('dropdown');
         grpVegetation.replaceChildren(btnVegetation, lstVegetation);
+        // Legacy tree tools, based on railroad.removedVegetationAssets, replace the vegetation tools once the
+        // vegetation is gone, and undo puts them back
+        const showTreeTools = () => {
+            const legacy = !this.railroad.settings.gameLevelName && this.railroad.vegetation.length === 0;
+            if (legacy && grpVegetation.isConnected) {
+                grpVegetation.replaceWith(grpTrees, btnTreeBrush);
+            } else if (!legacy && grpTrees.isConnected) {
+                btnTreeBrush.remove();
+                grpTrees.replaceWith(grpVegetation);
+            }
+        };
         const vegetationActions: {
             name: string;
             onClick: () => void;
         }[] = [
             {
                 name: 'Plant all vegetation',
-                onClick: () => this.vegetationUtil.plantAll().then(() => {
-                    if (!this.railroad.settings.gameLevelName) {
-                        // Enable legacy tree tools based on railroad.removedVegetationAssets
-                        grpVegetation.replaceWith(grpTrees, btnTreeBrush);
-                    }
-                }),
+                onClick: () => this.vegetationUtil.plantAll(showTreeTools).catch(handleError),
             },
         ];
         lstVegetation.replaceChildren(...vegetationActions.map((action) => {
@@ -1181,7 +1187,7 @@ export class Studio {
      * unless it has changes that can't be undone.
      */
     undo() {
-        if (this.map.isRendering() || !this.undoHistory.undo()) return;
+        if (this.undoBlocked() || !this.undoHistory.undo()) return;
         this.afterUndoRedo();
     }
 
@@ -1189,7 +1195,7 @@ export class Studio {
      * Redo the last edit that was undone, and show the change on the current page.
      */
     redo() {
-        if (this.map.isRendering() || !this.undoHistory.redo()) return;
+        if (this.undoBlocked() || !this.undoHistory.redo()) return;
         this.afterUndoRedo();
     }
 
@@ -1199,11 +1205,16 @@ export class Studio {
      * @param {number} position
      */
     jumpTo(position: number) {
-        if (this.map.isRendering()) return;
+        if (this.undoBlocked()) return;
         let changed = false;
         while (this.undoHistory.position() > position && this.undoHistory.undo()) changed = true;
         while (this.undoHistory.position() < position && this.undoHistory.redo()) changed = true;
         if (changed) this.afterUndoRedo();
+    }
+
+    // Undo waits until the map is drawn, and while the tree brush is on, as it is one edit until it is turned off
+    private undoBlocked(): boolean {
+        return this.map.isRendering() || this.map.isTreeBrushOn();
     }
 
     private afterUndoRedo() {
@@ -1229,13 +1240,21 @@ export class Studio {
         }
     }
 
-    private updateUndoButtons() {
+    /**
+     * Enable the Undo and Redo buttons if there is an edit to undo or redo, and name it in their tooltips.
+     */
+    updateUndoButtons() {
         const labels = this.undoHistory.labels();
         const position = this.undoHistory.position();
-        this.btnUndo.disabled = !this.undoHistory.canUndo();
-        this.btnUndo.title = this.btnUndo.disabled ? 'Undo (Ctrl+Z)' : `Undo ${labels[position - 1]} (Ctrl+Z)`;
-        this.btnRedo.disabled = !this.undoHistory.canRedo();
-        this.btnRedo.title = this.btnRedo.disabled ? 'Redo (Ctrl+Y)' : `Redo ${labels[position]} (Ctrl+Y)`;
+        const brush = this.map.isTreeBrushOn();
+        this.btnUndo.disabled = brush || !this.undoHistory.canUndo();
+        this.btnRedo.disabled = brush || !this.undoHistory.canRedo();
+        if (brush) {
+            this.btnUndo.title = this.btnRedo.title = 'Turn off the tree brush to undo or redo';
+        } else {
+            this.btnUndo.title = this.btnUndo.disabled ? 'Undo (Ctrl+Z)' : `Undo ${labels[position - 1]} (Ctrl+Z)`;
+            this.btnRedo.title = this.btnRedo.disabled ? 'Redo (Ctrl+Y)' : `Redo ${labels[position]} (Ctrl+Y)`;
+        }
         // An async tool can finish while the History page is open
         if (this.historyList?.isConnected) this.history(this.historyList);
     }
@@ -1614,6 +1633,7 @@ export class Studio {
                 // Undone, and can be redone
                 button.classList.add('text-body-secondary');
             }
+            button.disabled = this.map.isTreeBrushOn();
             button.addEventListener('click', () => this.jumpTo(i));
             return button;
         });
@@ -1650,8 +1670,10 @@ export class Studio {
                 .filter((key) => max[key] && frame.state[key] !== max[key])
                 .map((key) => ({before: frame.state[key], frame, key, max: max[key] ?? 0}));
         });
-        const refill = (label: string, refills: Refill[]) => {
+        const refill = (what: string, refills: Refill[]) => {
             if (refills.length === 0) return;
+            const frames = new Set(refills.map((r) => r.frame)).size;
+            const label = `Filled ${what} in ${frames} ${frames === 1 ? 'frame' : 'frames'}`;
             const redo = () => refills.forEach(({frame, key, max}) => frame.state[key] = max);
             const undo = () => refills.forEach(({before, frame, key}) => frame.state[key] = before);
             redo();
@@ -1690,7 +1712,7 @@ export class Studio {
         btnFillAll.addEventListener('click', () => {
             const water = refillWater();
             const fuel = refillFuel();
-            refill('Filled fuel and water', [...water, ...fuel]);
+            refill('fuel and water', [...water, ...fuel]);
             const w = water.length;
             const f = fuel.length;
             const modificationCount = w + f;
@@ -1705,7 +1727,7 @@ export class Studio {
         btnFillFuel.textContent = 'Fill';
         btnFillFuel.addEventListener('click', () => {
             const fuel = refillFuel();
-            refill('Filled fuel', fuel);
+            refill('fuel', fuel);
             const modificationCount = fuel.length;
             if (modificationCount > 0) {
                 console.log(`Added fuel to ${modificationCount} frames`);
@@ -1717,7 +1739,7 @@ export class Studio {
         btnFillWater.textContent = 'Fill';
         btnFillWater.addEventListener('click', () => {
             const water = refillWater();
-            refill('Filled water', water);
+            refill('water', water);
             const modificationCount = water.length;
             if (modificationCount > 0) {
                 console.log(`Added water to ${modificationCount} frames`);

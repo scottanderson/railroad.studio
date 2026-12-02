@@ -183,7 +183,7 @@ export class RailroadMap {
     private layers: MapLayers;
     private readonly layerVisibility = DEFAULT_LAYER_VISIBILITY;
     private readonly recordEdit: (command: UndoCommand, affectsSplines: boolean) => void;
-    private readonly setMapModified;
+    private readonly updateUndoButtons: () => void;
     private readonly setTitle: (title: string) => void;
     private brush?: Circle | undefined;
     private locator?: Circle | undefined;
@@ -193,7 +193,7 @@ export class RailroadMap {
 
     constructor(studio: Studio, element: HTMLElement, inverted: boolean) {
         this.recordEdit = (command, affectsSplines) => studio.recordEdit(command, affectsSplines);
-        this.setMapModified = (affectsSplines = false) => studio.setMapModified(affectsSplines);
+        this.updateUndoButtons = () => studio.updateUndoButtons();
         this.setTitle = (title) => studio.setTitle(title);
         this.railroad = studio.railroad;
         this.inverted = inverted;
@@ -206,7 +206,7 @@ export class RailroadMap {
             } else {
                 this.setTitle(`${dryrun ? 'Identified' : 'Replanted'} ${before - after} trees`);
             }
-        });
+        }, (trees) => this.patchTrees(trees));
         this.toolMode = MapToolMode.pan_zoom;
         const options = this.readOptions();
         this.mergeLimits = options.mergeLimits;
@@ -666,10 +666,26 @@ export class RailroadMap {
     }
 
     private treeBrushTreesFlag = false;
+    // The undo history entry for this use of the tree brush, while it is the latest change to the trees
+    private treeBrushEdit: {after: Vector[]; trees: Vector[]} | undefined;
+    // Counts tree brush sessions, so a cut that loads after the brush is turned off can be dropped
+    private treeBrushSession = 0;
+
+    /**
+     * Whether the tree brush is on. Undo and redo are disabled until it is turned off.
+     * @return {boolean}
+     */
+    isTreeBrushOn(): boolean {
+        return this.toolMode === MapToolMode.tree_brush;
+    }
+
     toggleTreeBrush(): boolean {
         if (this.toolMode === MapToolMode.tree_brush) {
             // Disable tree brush
             this.toolMode = MapToolMode.pan_zoom;
+            this.treeBrushEdit = undefined;
+            this.treeBrushSession++;
+            this.updateUndoButtons();
             this.panZoom
                 .enableDblClickZoom()
                 .enablePan()
@@ -690,6 +706,8 @@ export class RailroadMap {
         } else {
             // Enable tree brush
             this.toolMode = MapToolMode.tree_brush;
+            this.treeBrushEdit = undefined;
+            this.updateUndoButtons();
             this.panZoom
                 .disableDblClickZoom()
                 .disablePan()
@@ -943,7 +961,10 @@ export class RailroadMap {
                         if (mouseButton !== 0) {
                             // Cut tree brush
                             treeBrushAsync = true;
+                            const session = this.treeBrushSession;
                             return this.treeUtil.allTrees().then((trees) => {
+                                // The brush may have been turned off while the trees loaded
+                                if (session !== this.treeBrushSession) return;
                                 const alreadyCut = (tree: Vector): boolean =>
                                     -1 !== this.railroad.removedVegetationAssets.findIndex(
                                         (t) => tree.x === t.x && tree.y === t.y && tree.z === t.z);
@@ -952,10 +973,7 @@ export class RailroadMap {
                                     !alreadyCut(t));
                                 if (cut.length === 0) return;
                                 // console.log(`Cut ${cut.length} trees`);
-                                this.setMapModified();
-                                this.railroad.removedVegetationAssets =
-                                    this.railroad.removedVegetationAssets.concat(cut);
-                                return this.renderTreeArray(cut);
+                                return this.brushTrees(this.railroad.removedVegetationAssets.concat(cut), cut);
                             }).catch(handleError).finally(() => {
                                 treeBrushAsync = false;
                             });
@@ -967,10 +985,8 @@ export class RailroadMap {
                                 this.treeUtil.treeFilter(t);
                             const [planted, retained] = partition(trees, filter);
                             if (planted.length === 0) return;
-                            this.railroad.removedVegetationAssets = retained;
                             // console.log(`Planted ${planted.length} trees`);
-                            this.setMapModified();
-                            return this.renderTreeArray(planted);
+                            return this.brushTrees(retained, planted);
                         }
                     };
                     // Initialize mouse event listeners
@@ -1735,6 +1751,46 @@ export class RailroadMap {
         if (!this.layerVisibility.trees) return;
         if (this.remainingTreesAppender) return;
         await this.renderTreeArray(this.railroad.removedVegetationAssets);
+    }
+
+    /**
+     * Redraw trees that were cut or replanted by undo or redo, if trees have been drawn.
+     * @param {Vector[]} trees
+     */
+    private patchTrees(trees: Vector[]) {
+        if (this.remainingTreesAppender) this.renderTreeArray(trees).catch(handleError);
+    }
+
+    /**
+     * Change the cut trees with the tree brush. Each use of the brush is one edit in the undo history.
+     * @param {Vector[]} after the cut trees
+     * @param {Vector[]} changed the trees that were cut or replanted
+     * @return {Promise<void>} resolves when the changed trees are drawn
+     */
+    private brushTrees(after: Vector[], changed: Vector[]): Promise<void> {
+        const edit = this.treeBrushEdit;
+        if (edit?.after === this.railroad.removedVegetationAssets) {
+            // Add this stroke to the edit
+            edit.after = after;
+            edit.trees.push(...changed);
+            this.railroad.removedVegetationAssets = after;
+        } else {
+            // Start a new edit, for the first stroke or after a tree button changed the trees
+            const before = this.railroad.removedVegetationAssets;
+            const session = {after, trees: [...changed]};
+            this.treeBrushEdit = session;
+            this.railroad.removedVegetationAssets = after;
+            const set = (trees: Vector[]) => {
+                this.railroad.removedVegetationAssets = trees;
+                this.patchTrees(session.trees);
+            };
+            this.recordEdit({
+                label: 'Tree brush',
+                redo: () => set(session.after),
+                undo: () => set(before),
+            }, false);
+        }
+        return this.renderTreeArray(changed);
     }
 
     private renderTreeArray(trees: Vector[]): Promise<void> {
