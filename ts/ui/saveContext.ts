@@ -4,6 +4,7 @@ import {bootstrapIcon} from './bootstrapIcon';
 /**
  * Add a saved edit to the undo history, unless it didn't change anything.
  * @param {Studio} studio
+ * @param {string} label describes the edit in the undo history
  * @param {T} before the value before the edit
  * @param {T} after the value that was saved
  * @param {Function} saveValue the function that saved it
@@ -11,6 +12,7 @@ import {bootstrapIcon} from './bootstrapIcon';
  */
 export function recordSave<T>(
     studio: Studio,
+    label: string,
     before: T,
     after: T,
     saveValue: (value: T) => unknown,
@@ -18,6 +20,7 @@ export function recordSave<T>(
 ): void {
     if (same(before, after)) return;
     studio.recordEdit({
+        label,
         redo: () => saveValue(after),
         undo: () => saveValue(before),
     });

@@ -5,6 +5,7 @@ import {Studio} from '../Studio';
 
 export function editString(
     studio: Studio,
+    label: string,
     value: GvasString,
     saveValue: (value: GvasString) => void,
 ) {
@@ -39,7 +40,7 @@ export function editString(
         const before = value;
         value = checkbox.checked ? null : input.value;
         saveValue(value);
-        recordSave(studio, before, value, saveValue);
+        recordSave(studio, label, before, value, saveValue);
         return onCancel();
     };
     const onCancel = () => {
@@ -64,10 +65,11 @@ export function editString(
 
 export function editText(
     studio: Studio,
+    label: string,
     value: GvasText,
     saveValue: (value: GvasText) => void,
 ) {
     // Saving the original string, as undo does, puts back the original text rather than a copy built from the string
     const original = textToString(value);
-    return editString(studio, original, (s) => saveValue(s === original ? value : stringToText(s)));
+    return editString(studio, label, original, (s) => saveValue(s === original ? value : stringToText(s)));
 }
