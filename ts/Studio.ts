@@ -1963,35 +1963,37 @@ export class Studio {
         for (let idx = first; idx <= last; idx++) {
             const prop = this.railroad.props[idx];
             const what = `Prop ${idx}`;
+            const rowForm = new EditForm(this, what);
             tr = document.createElement('tr');
             tbody.appendChild(tr);
             // ID
             let td = document.createElement('td');
             td.textContent = String(idx);
+            td.appendChild(rowForm.controls());
             tr.appendChild(td);
             // Name
             td = document.createElement('td');
             const setPropName = (name: GvasString): GvasString => prop.name = name;
-            td.appendChild(editString(this, `${what}: Name`, prop.name, setPropName));
+            td.appendChild(editString(rowForm, 'Name', prop.name, setPropName));
             tr.appendChild(td);
             // Text
             td = document.createElement('td');
-            td.appendChild(editText(this, `${what}: Text`, prop.text, (text) => prop.text = text));
+            td.appendChild(editText(rowForm, 'Text', prop.text, (text) => prop.text = text));
             tr.appendChild(td);
             // Location
             td = document.createElement('td');
             const setPropLocation = (location: Vector): Vector => prop.transform.translation = location;
-            td.appendChild(editVector(this, `${what}: Location`, prop.transform.translation, setPropLocation));
+            td.appendChild(editVector(rowForm, 'Location', prop.transform.translation, setPropLocation));
             tr.appendChild(td);
             // Rotation
             td = document.createElement('td');
             const setPropRotation = (rotation: Quaternion) => prop.transform.rotation = rotation;
-            td.replaceChildren(editQuaternion(this, `${what}: Rotation`, prop.transform.rotation, setPropRotation));
+            td.replaceChildren(editQuaternion(rowForm, 'Rotation', prop.transform.rotation, setPropRotation));
             tr.appendChild(td);
             // Scale
             td = document.createElement('td');
             const setPropScale = (scale: Vector) => prop.transform.scale3d = scale;
-            td.replaceChildren(editVector(this, `${what}: Scale`, prop.transform.scale3d, setPropScale));
+            td.replaceChildren(editVector(rowForm, 'Scale', prop.transform.scale3d, setPropScale));
             tr.appendChild(td);
         }
     }
