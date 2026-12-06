@@ -55,6 +55,10 @@ exported, and describes the main types.
   it, explain why.
 - Frame and industry shapes drawn on the map must match the game.
 - Say what you did not test.
+- If your changes could affect exported save files (the parser, importer and
+  exporter, or any code that changes `studio.railroad`), say so in the
+  description. Reviewers will look at those parts closely and may ask you to
+  explain them. A bad export can corrupt someone's save game.
 - Update the README and ARCHITECTURE.md when you change behaviour they describe.
 - Write all text in English.
 
@@ -64,19 +68,12 @@ You're welcome to use AI tools, including large language models (LLMs). You are
 responsible for everything you submit. **By opening a pull request, you confirm
 that:**
 
-- If your changes could affect exported save files (the parser, importer and
-  exporter, or any code that changes `studio.railroad`), you have said so in the
-  description and tested them with a real save as described above. Reviewers
-  will look at those parts closely and may ask you to explain them. A bad export
-  can corrupt someone's save game.
 - You have tested every change yourself, including edge cases.
 - You own the rights to everything you submit, or its license and attribution
   are included.
 
 When you use AI for any part of a pull request:
 
-- Disclose AI use in the pull request description, and say which parts it was
-  used for.
 - In commit messages, name the AI model in a `Co-Authored-By:` trailer, such as
   `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`, not just `Claude`.
   Don't include links to AI sessions or chats, or tool-generated footers such as
