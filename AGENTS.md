@@ -84,14 +84,14 @@ so test changes by hand in the browser with a real save.
 - Write commit subjects as short imperative sentences, such as
   `Fix frame type filter for aliased types`.
 - Don't update dependencies or `package-lock.json` unless that is the task.
-- Fill in the pull request description, including the generative AI use and what
-  was not tested.
+- In the pull request description, say what was not tested and whether the
+  change could affect exported save files.
 - Don't add AI session links, `Claude-Session:` trailers or "Generated with"
   footers to commit messages; CI rejects them with gitlint.
 - End each commit message with a `Co-Authored-By:` line naming the AI model that
   wrote it, such as `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
-  Name the model, not just `Claude` or `Claude Code`. CI checks this with
-  gitlint.
+  Name the model, not just `Claude` or `Claude Code`; CI rejects a bare `Claude`
+  trailer with gitlint.
 - Follow the rules in `CONTRIBUTING.md`. Don't open issues or pull requests, or
   post comments, unless the person you are working with asks you to after
   reviewing the content.
