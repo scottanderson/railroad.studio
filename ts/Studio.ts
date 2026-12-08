@@ -1605,18 +1605,18 @@ export class Studio {
                         if (type === freightType) return frame.state.freightType = originalFreightType;
                         return frame.state.freightType = type === '' ? null : type;
                     };
+                    // The amount's limit follows the type chosen in the form
+                    const onInput = (type: GvasString) => amountInput.element.max = limitOf(type);
                     if (allowedCargo.includes(freightType)) {
                         const entries = allowedCargo.map((t) => [t, cargoTypes[t]] as [string, string]);
                         const typeOptions = Object.fromEntries(entries);
-                        // The amount's limit follows the type chosen in the form
-                        const onInput = (type: string) => amountInput.element.max = limitOf(type);
                         const form = editDropdown(
                             rowForm, 'Freight Type', freightType, typeOptions, setFreightType, onInput);
                         addStat('Freight Type', form);
                     } else {
                         const title = `Unexpected freight type ${freightType} for ${frameType}`;
                         const c = 'table-warning';
-                        const form = editString(rowForm, 'Freight Type', freightType, setFreightType);
+                        const form = editString(rowForm, 'Freight Type', freightType, setFreightType, onInput);
                         addStat('Freight Type', form, title, c);
                     }
                 }

@@ -7,6 +7,7 @@ export function editString(
     label: string,
     value: GvasString,
     saveValue: (value: GvasString) => void,
+    onInput?: (value: GvasString) => void,
 ) {
     const checkbox = document.createElement('input');
     checkbox.type = 'checkbox';
@@ -20,6 +21,7 @@ export function editString(
         } else {
             input.value = tempValue;
         }
+        onInput?.(read());
     });
     const input = document.createElement('input');
     input.type = 'text';
@@ -28,7 +30,10 @@ export function editString(
         input.disabled = checkbox.checked = (value === null);
         input.value = value ?? 'null';
         tempValue = value ?? '';
+        onInput?.(value);
     };
+    // Lets other values in the form follow this one
+    if (onInput) input.addEventListener('input', () => onInput(read()));
     const save = (value: GvasString) => {
         saveValue(value);
         return value;
