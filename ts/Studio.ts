@@ -24,8 +24,10 @@ import {UndoCommand, UndoHistory} from './UndoHistory';
 import {cubicBezierMinRadius, hermiteToBezier} from './util-bezier';
 import {editDropdown, editIndustryName, editIndustryType, editTrackType} from './ui/editDropdown';
 import {editIndustryProducts, editQuaternion, editRotator, editVector} from './ui/editNumbers';
+import {editNumber, formatNumber, numberInput} from './ui/editNumber';
 import {editString, editText} from './ui/editString';
 import {gvasToBlob, railroadToGvas} from './exporter';
+import {EditForm} from './ui/EditForm';
 import {InputTextOptions} from './ui/InputTextOptions';
 import {Permission} from './Permission';
 import {Quaternion} from './Quaternion';
@@ -39,7 +41,6 @@ import {catmullRomToHermite} from './util-catmullrom';
 import {clamp} from './math';
 import {createFilter} from './Filter';
 import {createPager} from './Pager';
-import {editNumber} from './ui/editNumber';
 import {editPermissions} from './ui/editPermissions';
 import {editSlider} from './ui/editSlider';
 import {handleError} from './index';
@@ -1355,58 +1356,60 @@ export class Studio {
         for (let idx = first; idx <= last; idx++) {
             const track = this.railroad.splineTracks[idx];
             const what = `Spline track ${idx}`;
+            const rowForm = new EditForm(this, what);
             tr = document.createElement('tr');
             tbody.appendChild(tr);
             // ID
             let td = document.createElement('td');
             td.textContent = String(idx);
+            td.appendChild(rowForm.controls());
             tr.appendChild(td);
             // Location
             td = document.createElement('td');
             const setTrackLocation = (location: Vector) => track.location = location;
-            td.replaceChildren(editVector(this, `${what}: Location`, track.location, setTrackLocation));
+            td.replaceChildren(editVector(rowForm, 'Location', track.location, setTrackLocation));
             tr.appendChild(td);
             // Start point
             td = document.createElement('td');
             const setTrackStartPoint = (startPoint: Vector) => track.startPoint = startPoint;
-            td.replaceChildren(editVector(this, `${what}: Start point`, track.startPoint, setTrackStartPoint));
+            td.replaceChildren(editVector(rowForm, 'Start point', track.startPoint, setTrackStartPoint));
             tr.appendChild(td);
             // End point
             td = document.createElement('td');
             const setTrackEndPoint = (endPoint: Vector) => track.endPoint = endPoint;
-            td.replaceChildren(editVector(this, `${what}: End point`, track.endPoint, setTrackEndPoint));
+            td.replaceChildren(editVector(rowForm, 'End point', track.endPoint, setTrackEndPoint));
             tr.appendChild(td);
             // Start tangent
             td = document.createElement('td');
             const setTrackStartTangent = (startTangent: Vector) => track.startTangent = startTangent;
-            td.replaceChildren(editVector(this, `${what}: Start tangent`, track.startTangent, setTrackStartTangent));
+            td.replaceChildren(editVector(rowForm, 'Start tangent', track.startTangent, setTrackStartTangent));
             tr.appendChild(td);
             // End tangent
             td = document.createElement('td');
             const setTrackEndTangent = (endTangent: Vector) => track.endTangent = endTangent;
-            td.replaceChildren(editVector(this, `${what}: End tangent`, track.endTangent, setTrackEndTangent));
+            td.replaceChildren(editVector(rowForm, 'End tangent', track.endTangent, setTrackEndTangent));
             tr.appendChild(td);
             // Paint style
             td = document.createElement('td');
             const setTrackPaintStyle = (paintStyle: number) => track.paintStyle = paintStyle;
             td.replaceChildren(editNumber(
-                this, `${what}: Paint style`, track.paintStyle, {min: '0'}, setTrackPaintStyle));
+                rowForm, 'Paint style', track.paintStyle, {min: '0'}, setTrackPaintStyle));
             tr.appendChild(td);
             // Rotation
             td = document.createElement('td');
             const setTrackRotation = (rotation: Rotator) => track.rotation = rotation;
-            td.replaceChildren(editRotator(this, `${what}: Rotation`, track.rotation, setTrackRotation));
+            td.replaceChildren(editRotator(rowForm, 'Rotation', track.rotation, setTrackRotation));
             tr.appendChild(td);
             // Switch state
             td = document.createElement('td');
             const setTrackSwitchState = (switchState: number) => track.switchState = switchState;
             td.replaceChildren(editNumber(
-                this, `${what}: Switch state`, track.switchState, {min: '0'}, setTrackSwitchState));
+                rowForm, 'Switch state', track.switchState, {min: '0'}, setTrackSwitchState));
             tr.appendChild(td);
             // Type
             td = document.createElement('td');
             const setTrackType = (type: SplineTrackType) => track.type = type;
-            td.replaceChildren(editTrackType(this, `${what}: Type`, track.type as SplineTrackType, setTrackType));
+            td.replaceChildren(editTrackType(rowForm, 'Type', track.type as SplineTrackType, setTrackType));
             tr.appendChild(td);
         }
     }
@@ -1442,17 +1445,19 @@ export class Studio {
                 td.textContent = frame.type;
                 td.classList.add('table-warning');
             }
-            const what = frameLabel(frame).trim() || frame.type;
+            const what = frameLabel(frame).trim() || String(frame.type);
+            const rowForm = new EditForm(this, what);
+            td.appendChild(rowForm.controls());
             tr.appendChild(td);
             // Name
             td = document.createElement('td');
             const setFrameName = (name: GvasText) => frame.name = name;
-            td.appendChild(editText(this, `${what}: Name`, frame.name, setFrameName));
+            td.appendChild(editText(rowForm, 'Name', frame.name, setFrameName));
             tr.appendChild(td);
             // Number
             td = document.createElement('td');
             const setFrameNumber = (frameNo: GvasText) => frame.number = frameNo;
-            td.appendChild(editText(this, `${what}: Number`, frame.number, setFrameNumber));
+            td.appendChild(editText(rowForm, 'Number', frame.number, setFrameNumber));
             tr.appendChild(td);
             // State table
             td = document.createElement('td');
@@ -1480,10 +1485,10 @@ export class Studio {
             };
             // Location
             const setFrameLocation = (location: Vector) => frame.location = location;
-            addStat('Location', editVector(this, `${what}: Location`, frame.location, setFrameLocation));
+            addStat('Location', editVector(rowForm, 'Location', frame.location, setFrameLocation));
             // Rotation
             const setFrameRotation = (rotation: Rotator) => frame.rotation = rotation;
-            addStat('Rotation', editRotator(this, `${what}: Rotation`, frame.rotation, setFrameRotation));
+            addStat('Rotation', editRotator(rowForm, 'Rotation', frame.rotation, setFrameRotation));
             // Frame state
             if (frameType !== null) {
                 const frameDef = frameDefinitions[frameType];
@@ -1533,16 +1538,16 @@ export class Studio {
                         }
                         return result;
                     };
-                    const label = `${what}: ${meta.name}`;
+                    const label = meta.name;
                     let form: Node;
                     if (!('type' in meta && meta.type)) {
-                        form = editNumber(this, label, value, options, saveValue, formatValue);
+                        form = editNumber(rowForm, label, value, options, saveValue, formatValue);
                     } else if (meta.type === 'slider') {
-                        form = editSlider(this, label, value, options, saveValue, formatValue);
+                        form = editSlider(rowForm, label, value, options, saveValue, formatValue);
                     } else {
                         const saveString = (value: string) => saveValue(Number(value));
                         const optionDict = Object.fromEntries(Object.entries(meta.type));
-                        form = editDropdown(this, label, String(value), optionDict, saveString);
+                        form = editDropdown(rowForm, label, String(value), optionDict, saveString);
                     }
                     addStat(meta.name, form, tooltip, c);
                 };
@@ -1578,11 +1583,15 @@ export class Studio {
                     const freightType = originalFreightType ?? '';
                     const setAmount = (amount: number) => frame.state.freightAmount = amount;
                     const limits: Partial<Record<CargoType, number>> = cargoLimits[frameType];
-                    const limit = isCargoType(freightType) ? limits[freightType] ?? 0 : 0;
+                    const limitOf = (type: GvasString) => isCargoType(type) ? limits[type] ?? 0 : 0;
+                    const limit = limitOf(freightType);
                     const max = String(limit);
                     const options: InputTextOptions = {max, min: '0'};
-                    const form = editNumber(
-                        this, `${what}: Freight Amount`, frame.state.freightAmount, options, setAmount);
+                    const amountInput = numberInput(options);
+                    // The limit follows the saved freight type
+                    const format = (amount: number) => formatNumber(amount, String(limitOf(frame.state.freightType)));
+                    const amount = frame.state.freightAmount;
+                    const form = rowForm.add('Freight Amount', amount, amountInput, setAmount, format);
                     if (isCargoType(freightType) &&
                         typeof limits[freightType] !== 'undefined' &&
                         frame.state.freightAmount > limit) {
@@ -1594,21 +1603,22 @@ export class Studio {
                     }
                     const allowedCargo = Object.keys(limits) as CargoType[];
                     const setFreightType = (type: GvasString) => {
-                        // TODO: Update freight amount limits
                         // Saving the original type, as undo does, puts back null or an empty string as it was
                         if (type === freightType) return frame.state.freightType = originalFreightType;
                         return frame.state.freightType = type === '' ? null : type;
                     };
+                    // The amount's limit follows the type chosen in the form
+                    const onInput = (type: GvasString) => amountInput.element.max = String(limitOf(type));
                     if (allowedCargo.includes(freightType)) {
                         const entries = allowedCargo.map((t) => [t, cargoTypes[t]] as [string, string]);
                         const typeOptions = Object.fromEntries(entries);
                         const form = editDropdown(
-                            this, `${what}: Freight Type`, freightType, typeOptions, setFreightType);
+                            rowForm, 'Freight Type', freightType, typeOptions, setFreightType, onInput);
                         addStat('Freight Type', form);
                     } else {
                         const title = `Unexpected freight type ${freightType} for ${frameType}`;
                         const c = 'table-warning';
-                        const form = editString(this, `${what}: Freight Type`, freightType, setFreightType);
+                        const form = editString(rowForm, 'Freight Type', freightType, setFreightType, onInput);
                         addStat('Freight Type', form, title, c);
                     }
                 }
@@ -1806,26 +1816,28 @@ export class Studio {
         for (const industry of this.railroad.industries) {
             const knownName = getIndustryName(industry);
             const what = knownName ? industryNames[knownName] : `Industry ${industry.type}`;
+            const rowForm = new EditForm(this, what);
             tr = document.createElement('tr');
             tbody.appendChild(tr);
             // Industry type
             let td = document.createElement('td');
             if (typeof industry.type === 'number') {
                 const setIndustryType = (type: IndustryType) => industry.type = type;
-                td.replaceChildren(editIndustryType(this, `${what}: Type`, industry.type, setIndustryType));
+                td.replaceChildren(editIndustryType(rowForm, 'Type', industry.type, setIndustryType));
             } else {
                 const industryName = getIndustryName(industry);
                 if (industryName !== null) {
                     // Saving the original name, as undo does, puts back the original type, which may be a legacy name
                     const type = industry.type;
                     const setIndustryName = (name: IndustryName) => industry.type = name === industryName ? type : name;
-                    td.replaceChildren(editIndustryName(this, `${what}: Type`, industryName, setIndustryName));
+                    td.replaceChildren(editIndustryName(rowForm, 'Type', industryName, setIndustryName));
                 } else {
                     const setIndustryName = (name: GvasString) => industry.type = name;
-                    td.replaceChildren(editString(this, `${what}: Type`, industry.type, setIndustryName));
+                    td.replaceChildren(editString(rowForm, 'Type', industry.type, setIndustryName));
                     td.classList.add('table-warning');
                 }
             }
+            td.appendChild(rowForm.controls());
             tr.appendChild(td);
             // Inputs
             td = document.createElement('td');
@@ -1839,7 +1851,7 @@ export class Studio {
             ];
             const inputLabels = industryName ? industryInputLabels[industryName] ?? defaultLabelsI : defaultLabelsI;
             td.appendChild(editIndustryProducts(
-                this, `${what}: Inputs`, 'Input', inputLabels, industry.inputs, setIndustryInputs));
+                rowForm, 'Inputs', 'Input', inputLabels, industry.inputs, setIndustryInputs));
             if (inputLabels === defaultLabelsI && !industry.inputs.every((v) => v === 0)) {
                 td.classList.add('table-warning');
             }
@@ -1855,7 +1867,7 @@ export class Studio {
             ];
             const outputLabels = industryName ? industryOutputLabels[industryName] ?? defaultLabelsO : defaultLabelsO;
             td.appendChild(editIndustryProducts(
-                this, `${what}: Outputs`, 'Output', outputLabels, industry.outputs, setIndustryOutputs));
+                rowForm, 'Outputs', 'Output', outputLabels, industry.outputs, setIndustryOutputs));
             if (outputLabels === defaultLabelsO && !industry.outputs.every((v) => v === 0)) {
                 td.classList.add('table-warning');
             }
@@ -1863,12 +1875,12 @@ export class Studio {
             // Location
             td = document.createElement('td');
             const setIndustryLocation = (location: Vector) => industry.location = location;
-            td.replaceChildren(editVector(this, `${what}: Location`, industry.location, setIndustryLocation));
+            td.replaceChildren(editVector(rowForm, 'Location', industry.location, setIndustryLocation));
             tr.appendChild(td);
             // Rotation
             td = document.createElement('td');
             const setIndustryRotation = (rotation: Rotator) => industry.rotation = rotation;
-            td.replaceChildren(editRotator(this, `${what}: Rotation`, industry.rotation, setIndustryRotation));
+            td.replaceChildren(editRotator(rowForm, 'Rotation', industry.rotation, setIndustryRotation));
             tr.appendChild(td);
         }
     }
@@ -1893,11 +1905,13 @@ export class Studio {
         table.appendChild(tbody);
         for (const player of this.railroad.players) {
             const what = `Player ${player.name}`;
+            const rowForm = new EditForm(this, what);
             tr = document.createElement('tr');
             tbody.appendChild(tr);
             // ID
             let td = document.createElement('td');
             td.textContent = String(player.id);
+            td.appendChild(rowForm.controls());
             tr.appendChild(td);
             // Name
             td = document.createElement('td');
@@ -1906,17 +1920,17 @@ export class Studio {
             // Money
             td = document.createElement('td');
             td.appendChild(editNumber(
-                this, `${what}: Money`, player.money, {min: '0'}, (money) => player.money = money));
+                rowForm, 'Money', player.money, {min: '0'}, (money) => player.money = money));
             tr.appendChild(td);
             // XP
             td = document.createElement('td');
-            td.appendChild(editNumber(this, `${what}: XP`, player.xp, {min: '0'}, (xp) => player.xp = xp));
+            td.appendChild(editNumber(rowForm, 'XP', player.xp, {min: '0'}, (xp) => player.xp = xp));
             tr.appendChild(td);
             // Location
             td = document.createElement('td');
             if (player.location) {
                 const setPlayerLocation = (location: Vector): Vector => player.location = location;
-                td.appendChild(editVector(this, `${what}: Location`, player.location, setPlayerLocation));
+                td.appendChild(editVector(rowForm, 'Location', player.location, setPlayerLocation));
             }
             tr.appendChild(td);
             // Rotation
@@ -1926,7 +1940,7 @@ export class Studio {
                     const setPlayerRotation = (r: number) => player.rotation = r;
                     const options: InputTextOptions = {max: '180', min: '-180'};
                     td.replaceChildren(editNumber(
-                        this, `${what}: Rotation`, player.rotation, options, setPlayerRotation));
+                        rowForm, 'Rotation', player.rotation, options, setPlayerRotation));
                 }
                 tr.appendChild(td);
             }
@@ -1934,7 +1948,7 @@ export class Studio {
             if (hasPermissions) {
                 td = document.createElement('td');
                 const setPlayerPermissions = (p: Permission | undefined) => player.permissions = p;
-                td.appendChild(editPermissions(this, `${what}: Permissions`, player.permissions, setPlayerPermissions));
+                td.appendChild(editPermissions(rowForm, 'Permissions', player.permissions, setPlayerPermissions));
                 tr.appendChild(td);
             }
         }
@@ -1956,35 +1970,37 @@ export class Studio {
         for (let idx = first; idx <= last; idx++) {
             const prop = this.railroad.props[idx];
             const what = `Prop ${idx}`;
+            const rowForm = new EditForm(this, what);
             tr = document.createElement('tr');
             tbody.appendChild(tr);
             // ID
             let td = document.createElement('td');
             td.textContent = String(idx);
+            td.appendChild(rowForm.controls());
             tr.appendChild(td);
             // Name
             td = document.createElement('td');
             const setPropName = (name: GvasString): GvasString => prop.name = name;
-            td.appendChild(editString(this, `${what}: Name`, prop.name, setPropName));
+            td.appendChild(editString(rowForm, 'Name', prop.name, setPropName));
             tr.appendChild(td);
             // Text
             td = document.createElement('td');
-            td.appendChild(editText(this, `${what}: Text`, prop.text, (text) => prop.text = text));
+            td.appendChild(editText(rowForm, 'Text', prop.text, (text) => prop.text = text));
             tr.appendChild(td);
             // Location
             td = document.createElement('td');
             const setPropLocation = (location: Vector): Vector => prop.transform.translation = location;
-            td.appendChild(editVector(this, `${what}: Location`, prop.transform.translation, setPropLocation));
+            td.appendChild(editVector(rowForm, 'Location', prop.transform.translation, setPropLocation));
             tr.appendChild(td);
             // Rotation
             td = document.createElement('td');
             const setPropRotation = (rotation: Quaternion) => prop.transform.rotation = rotation;
-            td.replaceChildren(editQuaternion(this, `${what}: Rotation`, prop.transform.rotation, setPropRotation));
+            td.replaceChildren(editQuaternion(rowForm, 'Rotation', prop.transform.rotation, setPropRotation));
             tr.appendChild(td);
             // Scale
             td = document.createElement('td');
             const setPropScale = (scale: Vector) => prop.transform.scale3d = scale;
-            td.replaceChildren(editVector(this, `${what}: Scale`, prop.transform.scale3d, setPropScale));
+            td.replaceChildren(editVector(rowForm, 'Scale', prop.transform.scale3d, setPropScale));
             tr.appendChild(td);
         }
     }

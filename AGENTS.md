@@ -15,8 +15,8 @@ and there is no server code.
     - `Studio.ts`: the editor interface and its pages
     - `UndoHistory.ts`: the undo and redo stacks behind `studio.recordEdit()`
     - `ui`: the click-to-edit value editors, one file for each kind of input.
-      `saveContext.ts` holds the shared Save and Cancel controls and records
-      each saved edit for undo
+      `EditForm.ts` groups the values of one object, such as a frame, under one
+      Save and Cancel button, and records each save as one edit for undo
     - `RailroadMap.ts`: the SVG map; `tool-*.ts`, `TreeUtil.ts` and
       `VegetationUtil.ts` are map tools
     - `frames.ts`, `industries.ts`: frame and industry definitions, including

@@ -1,14 +1,12 @@
 import {Permission, permissionEqual, permissionLabels, permissionToString} from '../Permission';
-import {recordSave, saveContext} from './saveContext';
-import {Studio} from '../Studio';
+import {EditForm} from './EditForm';
 
 export function editPermissions(
-    studio: Studio,
+    editForm: EditForm,
     label: string,
     value: Permission | undefined,
     saveValue: (value: Permission | undefined) => Permission | undefined,
 ) {
-    const formatValue = () => permissionToString(value);
     const vstack = document.createElement('div');
     vstack.classList.add('vstack', 'gap-2');
     const inputs: HTMLInputElement[] = [];
@@ -22,15 +20,6 @@ export function editPermissions(
         input.type = 'checkbox';
         input.title = i < permissionLabels.length ? permissionLabels[i] : `Unknown permission ${i}`;
         input.checked = typeof value !== 'undefined' && value.values[i];
-        input.addEventListener('keydown', (event: KeyboardEvent) => {
-            if (event.key === 'Enter') {
-                event.preventDefault();
-                save();
-            } else if (event.key === 'Escape') {
-                event.preventDefault();
-                cancel();
-            }
-        });
         inputs.push(input);
         const label = document.createElement('label');
         label.setAttribute('for', input.id);
@@ -42,35 +31,12 @@ export function editPermissions(
         const values = inputs.map((input) => input.checked);
         return {values};
     };
-    const onSave = () => {
-        const before = value;
-        value = getValue();
-        value = saveValue(value);
-        recordSave(studio, label, before, value, saveValue, permissionEqual);
-        return onCancel();
-    };
-    const onCancel = () => {
-        const inputValue = getValue();
-        if (inputValue !== value) {
-            // Restore the original value
-            inputs.forEach((input, i) => {
-                input.checked = typeof value !== 'undefined' && value.values[i];
-            });
-            if (permissionEqual(inputValue, getValue())) {
-                // No effect. Close the edit control
-                return false;
-            }
-            return true;
-        }
-        // Close the edit control
-        return false;
-    };
-    const preview = document.createElement('pre');
-    preview.classList.add('mb-0');
-    preview.textContent = formatValue();
+    const write = (value: Permission | undefined) => inputs.forEach((input, i) => {
+        input.checked = typeof value !== 'undefined' && value.values[i];
+    });
     const form = document.createElement('form');
     form.classList.add('form-group', 'w-100');
     form.replaceChildren(vstack);
-    const [pre, save, cancel] = saveContext(form, onSave, onCancel, formatValue);
-    return pre;
+    const element = {element: form, read: getValue, write};
+    return editForm.add(label, value, element, saveValue, permissionToString, permissionEqual);
 }

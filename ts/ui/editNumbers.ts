@@ -1,14 +1,13 @@
-import {recordSave, saveContext} from './saveContext';
 import {toFloatingPointQuat, toFloatingPointRot, toFloatingPointVec} from '../util';
+import {EditForm} from './EditForm';
 import {InputTextOptions} from './InputTextOptions';
 import {Quadruplet} from '../Railroad';
 import {Quaternion} from '../Quaternion';
 import {Rotator} from '../Rotator';
-import {Studio} from '../Studio';
 import {Vector} from '../Vector';
 
 export function editNumbers(
-    studio: Studio,
+    editForm: EditForm,
     label: string,
     labels: string[],
     value: number[],
@@ -16,7 +15,6 @@ export function editNumbers(
     saveValue: (value: number[]) => number[],
     options?: InputTextOptions,
 ) {
-    const formatValue = () => display(value);
     const vstack = document.createElement('div');
     vstack.classList.add('vstack');
     const inputs: HTMLInputElement[] = [];
@@ -25,15 +23,6 @@ export function editNumbers(
         inputs.push(input);
         input.type = 'number';
         input.value = String(value[i]);
-        input.addEventListener('keydown', (event: KeyboardEvent) => {
-            if (event.key === 'Enter') {
-                event.preventDefault();
-                save();
-            } else if (event.key === 'Escape') {
-                event.preventDefault();
-                cancel();
-            }
-        });
         if (options) {
             if (options.min) input.min = options.min;
             if (options.max) input.max = options.max;
@@ -48,28 +37,14 @@ export function editNumbers(
         div.replaceChildren(input, label);
         vstack.appendChild(div);
     });
-    const onSave = () => {
-        const before = value;
-        value = inputs.map((i) => Number(i.value));
-        value = saveValue(value);
-        recordSave(studio, label, before, value, saveValue, (a, b) => a.every((v, i) => v === b[i]));
-        return onCancel();
-    };
-    const onCancel = () => {
-        if (!value.every((v, i) => String(v) === inputs[i].value)) {
-            // Restore the original values
-            inputs.forEach((input, i) => input.value = String(value[i]));
-            return true;
-        }
-        // Close the edit control
-        return false;
-    };
-    const [pre, save, cancel] = saveContext(vstack, onSave, onCancel, formatValue);
-    return pre;
+    const read = () => inputs.map((i) => Number(i.value));
+    const write = (value: number[]) => inputs.forEach((input, i) => input.value = String(value[i]));
+    const same = (a: number[], b: number[]) => a.every((v, i) => v === b[i]);
+    return editForm.add(label, value, {element: vstack, read, write}, saveValue, display, same);
 }
 
 export function editIndustryProducts(
-    studio: Studio,
+    editForm: EditForm,
     label: string,
     _type: string,
     labels: Quadruplet<string>,
@@ -95,11 +70,11 @@ export function editIndustryProducts(
         min: '0',
         step: '1',
     };
-    return editNumbers(studio, label, labels, values, display, saveValue, options);
+    return editNumbers(editForm, label, labels, values, display, saveValue, options);
 }
 
 export function editQuaternion(
-    studio: Studio,
+    editForm: EditForm,
     label: string,
     value: Quaternion,
     saveValue: (value: Quaternion) => Quaternion,
@@ -118,11 +93,11 @@ export function editQuaternion(
     };
     const labels = ['x', 'y', 'z', 'w'];
     const save = (t: number[]) => encode(saveValue(decode(t)));
-    return editNumbers(studio, label, labels, encode(value), display, save);
+    return editNumbers(editForm, label, labels, encode(value), display, save);
 }
 
 export function editRotator(
-    studio: Studio,
+    editForm: EditForm,
     label: string,
     value: Rotator,
     saveValue: (value: Rotator) => Rotator,
@@ -138,11 +113,11 @@ export function editRotator(
     };
     const labels = ['roll', 'yaw', 'pitch'];
     const save = (t: number[]) => encode(saveValue(decode(t)));
-    return editNumbers(studio, label, labels, encode(value), display, save);
+    return editNumbers(editForm, label, labels, encode(value), display, save);
 }
 
 export function editVector(
-    studio: Studio,
+    editForm: EditForm,
     label: string,
     value: Vector,
     saveValue: (value: Vector) => Vector,
@@ -162,5 +137,5 @@ export function editVector(
     };
     const labels = ['x', 'y', 'z'];
     const save = (t: number[]) => encode(saveValue(decode(t)));
-    return editNumbers(studio, label, labels, encode(value), display, save);
+    return editNumbers(editForm, label, labels, encode(value), display, save);
 }
