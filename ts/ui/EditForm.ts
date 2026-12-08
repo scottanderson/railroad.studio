@@ -108,6 +108,8 @@ export class EditForm {
         pre.classList.add('m-0');
         pre.textContent = format(saved);
         input.element.addEventListener('keydown', (event: KeyboardEvent) => {
+            // Enter and Escape also confirm or cancel text being typed with an input method editor
+            if (event.isComposing) return;
             if (event.key === 'Enter') {
                 event.preventDefault();
                 this.save();
