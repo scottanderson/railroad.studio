@@ -17,9 +17,12 @@ export function editNumbers(
 ) {
     const vstack = document.createElement('div');
     vstack.classList.add('vstack');
-    const inputs = value.map((_, i) => {
+    const inputs: HTMLInputElement[] = [];
+    value.forEach((_, i) => {
         const input = document.createElement('input');
+        inputs.push(input);
         input.type = 'number';
+        input.value = String(value[i]);
         if (options) {
             if (options.min) input.min = options.min;
             if (options.max) input.max = options.max;
@@ -33,7 +36,6 @@ export function editNumbers(
         label.textContent = labels[i];
         div.replaceChildren(input, label);
         vstack.appendChild(div);
-        return input;
     });
     const read = () => inputs.map((i) => Number(i.value));
     const write = (value: number[]) => inputs.forEach((input, i) => input.value = String(value[i]));

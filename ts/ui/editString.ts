@@ -12,7 +12,8 @@ export function editString(
     const checkbox = document.createElement('input');
     checkbox.type = 'checkbox';
     checkbox.title = 'Null';
-    let tempValue = '';
+    checkbox.checked = (value === null);
+    let tempValue = value ?? '';
     checkbox.addEventListener('click', () => {
         input.disabled = checkbox.checked;
         if (checkbox.checked) {
@@ -25,6 +26,8 @@ export function editString(
     });
     const input = document.createElement('input');
     input.type = 'text';
+    input.disabled = (value === null);
+    input.value = value ?? 'null';
     const read = () => checkbox.checked ? null : input.value;
     const write = (value: GvasString) => {
         input.disabled = checkbox.checked = (value === null);

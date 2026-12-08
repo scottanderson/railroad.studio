@@ -1585,7 +1585,9 @@ export class Studio {
                     const limits: Partial<Record<CargoType, number>> = cargoLimits[frameType];
                     const limitOf = (type: GvasString) => isCargoType(type) ? limits[type] ?? 0 : 0;
                     const limit = limitOf(freightType);
-                    const amountInput = numberInput({max: String(limit), min: '0'});
+                    const max = String(limit);
+                    const options: InputTextOptions = {max, min: '0'};
+                    const amountInput = numberInput(options);
                     // The limit follows the saved freight type
                     const format = (amount: number) => formatNumber(amount, String(limitOf(frame.state.freightType)));
                     const amount = frame.state.freightAmount;

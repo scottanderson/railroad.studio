@@ -19,6 +19,7 @@ export function editPermissions(
         input.id = `permission${i}-${Math.random().toString(36).substring(2, 15)}`;
         input.type = 'checkbox';
         input.title = i < permissionLabels.length ? permissionLabels[i] : `Unknown permission ${i}`;
+        input.checked = typeof value !== 'undefined' && value.values[i];
         inputs.push(input);
         const label = document.createElement('label');
         label.setAttribute('for', input.id);
@@ -26,13 +27,16 @@ export function editPermissions(
         hstack.replaceChildren(input, label);
         vstack.appendChild(hstack);
     }
-    const read = (): Permission | undefined => ({values: inputs.map((input) => input.checked)});
+    const getValue = (): Permission | undefined => {
+        const values = inputs.map((input) => input.checked);
+        return {values};
+    };
     const write = (value: Permission | undefined) => inputs.forEach((input, i) => {
         input.checked = typeof value !== 'undefined' && value.values[i];
     });
     const form = document.createElement('form');
     form.classList.add('form-group', 'w-100');
     form.replaceChildren(vstack);
-    const element = {element: form, read, write};
+    const element = {element: form, read: getValue, write};
     return editForm.add(label, value, element, saveValue, permissionToString, permissionEqual);
 }

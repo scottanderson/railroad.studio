@@ -1,6 +1,29 @@
 import {EditForm, Input} from './EditForm';
 import {InputTextOptions} from './InputTextOptions';
 
+export function editNumber(
+    editForm: EditForm,
+    label: string,
+    value: number,
+    options: InputTextOptions,
+    saveValue: (value: number) => number,
+    customFormatValue?: (value: number) => string,
+) {
+    const formatValue = customFormatValue ?? ((value: number) => formatNumber(value, options.max));
+    return editForm.add(label, value, numberInput(options), saveValue, formatValue);
+}
+
+/**
+ * Format a number, with its maximum if it has one.
+ * @param {number} value
+ * @param {string} max
+ * @return {string}
+ */
+export function formatNumber(value: number, max?: string): string {
+    const num = Number.isInteger(value) ? String(value) : value.toFixed(2);
+    return max ? `${num} / ${max}` : num;
+}
+
 /**
  * A number input, for a form.
  * @param {InputTextOptions} options
@@ -17,27 +40,4 @@ export function numberInput(options: InputTextOptions): Input<number> & {element
     const read = () => Number(input.value);
     const write = (value: number) => input.value = String(value);
     return {element: input, read, write};
-}
-
-/**
- * Format a number, with its maximum if it has one.
- * @param {number} value
- * @param {string} max
- * @return {string}
- */
-export function formatNumber(value: number, max?: string): string {
-    const num = Number.isInteger(value) ? String(value) : value.toFixed(2);
-    return max ? `${num} / ${max}` : num;
-}
-
-export function editNumber(
-    editForm: EditForm,
-    label: string,
-    value: number,
-    options: InputTextOptions,
-    saveValue: (value: number) => number,
-    customFormatValue?: (value: number) => string,
-) {
-    const formatValue = customFormatValue ?? ((value: number) => formatNumber(value, options.max));
-    return editForm.add(label, value, numberInput(options), saveValue, formatValue);
 }

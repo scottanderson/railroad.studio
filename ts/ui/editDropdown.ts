@@ -18,6 +18,7 @@ export function editDropdown(
         option.textContent = text;
         select.appendChild(option);
     }
+    select.value = String(value);
     const read = () => select.value;
     const write = (value: string) => {
         select.value = value;
