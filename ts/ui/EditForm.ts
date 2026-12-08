@@ -24,6 +24,8 @@ type Field = {
     focus: () => void;
     isConnected: () => boolean;
     open: () => void;
+    /** Shows the saved value as text again, after the whole form is saved */
+    refresh: () => void;
     reset: () => void;
     save: () => Change | undefined;
 };
@@ -128,6 +130,7 @@ export class EditForm {
                 field.reset();
                 pre.replaceWith(input.element);
             },
+            refresh: () => pre.textContent = format(saved),
             reset: () => {
                 input.write(saved);
                 shown = input.read();
@@ -137,7 +140,6 @@ export class EditForm {
                 const before = saved;
                 const after = saveValue(input.read());
                 saved = after;
-                pre.textContent = format(saved);
                 if (same(before, after)) return;
                 return {name, redo: () => saveValue(after), undo: () => saveValue(before)};
             },
@@ -176,6 +178,8 @@ export class EditForm {
 
     private save() {
         const changes = this.fields.flatMap((f) => f.save() ?? []);
+        // Every value is shown again, as one can depend on another, such as the freight amount's limit on its type
+        this.fields.forEach((f) => f.refresh());
         this.close();
         if (changes.length === 0) return;
         this.studio.recordEdit({
