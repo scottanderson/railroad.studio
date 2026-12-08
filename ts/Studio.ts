@@ -1583,11 +1583,11 @@ export class Studio {
                     const freightType = originalFreightType ?? '';
                     const setAmount = (amount: number) => frame.state.freightAmount = amount;
                     const limits: Partial<Record<CargoType, number>> = cargoLimits[frameType];
-                    const limitOf = (type: GvasString) => String(isCargoType(type) ? limits[type] ?? 0 : 0);
-                    const limit = Number(limitOf(freightType));
+                    const limitOf = (type: GvasString) => isCargoType(type) ? limits[type] ?? 0 : 0;
+                    const limit = limitOf(freightType);
                     const amountInput = numberInput({max: String(limit), min: '0'});
                     // The limit follows the saved freight type
-                    const format = (amount: number) => formatNumber(amount, limitOf(frame.state.freightType));
+                    const format = (amount: number) => formatNumber(amount, String(limitOf(frame.state.freightType)));
                     const amount = frame.state.freightAmount;
                     const form = rowForm.add('Freight Amount', amount, amountInput, setAmount, format);
                     if (isCargoType(freightType) &&
@@ -1606,7 +1606,7 @@ export class Studio {
                         return frame.state.freightType = type === '' ? null : type;
                     };
                     // The amount's limit follows the type chosen in the form
-                    const onInput = (type: GvasString) => amountInput.element.max = limitOf(type);
+                    const onInput = (type: GvasString) => amountInput.element.max = String(limitOf(type));
                     if (allowedCargo.includes(freightType)) {
                         const entries = allowedCargo.map((t) => [t, cargoTypes[t]] as [string, string]);
                         const typeOptions = Object.fromEntries(entries);
