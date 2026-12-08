@@ -120,9 +120,11 @@ export class EditForm {
             changed: () => !same(input.read(), shown),
             close: () => input.element.replaceWith(pre),
             focus: () => {
+                // Prefer a text or number box to a checkbox, such as the Null checkbox, unless the box is disabled
+                const selector = 'input:not([type=checkbox], :disabled), select';
                 const target = input.element.matches('input, select') ?
                     input.element :
-                    input.element.querySelector('input, select');
+                    input.element.querySelector(selector) ?? input.element.querySelector('input');
                 if (target instanceof HTMLElement) target.focus();
             },
             isConnected: () => pre.isConnected || input.element.isConnected,
